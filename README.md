@@ -49,7 +49,7 @@ Sol lee los comentarios de YouTube, Instagram y Facebook. TikTok no permite leer
 
 ## Reels con tu marca
 
-En **Reels**, pega el enlace de un Reel tuyo o que tengas permiso para publicar, o elige un video de tu equipo. Se guarda en `contenido/08-reels` con tu marca de agua. Si el video es de otra cuenta, se añade «Video: @autor». Las marcas que su autor puso dentro de la imagen no se borran.
+En **Reels**, pega el enlace de un Reel tuyo o que tengas permiso para publicar, o elige un video de tu equipo. Se guarda en `contenido/08-reels` con tu marca de agua. Si el video es de otra cuenta, te da el texto «Video de @autor» para la descripción. Las marcas que su autor puso dentro de la imagen no se borran.
 
 ## Publicar con Uplika
 

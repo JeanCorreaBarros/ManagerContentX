@@ -95,7 +95,7 @@ test('los Reels exigen un enlace de Instagram y acreditan al autor ajeno', async
   const { enlaceReel, creditoDe, descargar } = await import('../servidor/reels.js');
   assert.equal(enlaceReel('https://www.instagram.com/usuario/reel/DgN6szkzX-m/?igsh=x'), 'https://www.instagram.com/reel/DgN6szkzX-m/');
   for (const x of ['https://instagram.com.malo.com/reel/ABCDEF/', 'https://www.instagram.com/usuario/', 'file:///reel/ABCDEF', '--exec']) assert.throws(() => enlaceReel(x));
-  assert.equal(creditoDe('otra.cuenta', ['mia']), 'Video: @otra.cuenta');
+  assert.equal(creditoDe('otra.cuenta', ['mia']), 'Video de @otra.cuenta');
   assert.equal(creditoDe('MIA', ['mia']), '');
   assert.throws(() => descargar({ url: 'https://www.instagram.com/reel/ABCDEF/', marca: '@YO', permiso: false }), /permiso/);
 });

@@ -224,12 +224,13 @@ function verReels() {
         h('label.campo', {}, 'Dónde', h('select', { name: 'lugar' }, [['abajo', 'Abajo'], ['centro', 'En el centro'], ['arriba', 'Arriba']].map(([v, n]) => h('option', { value: v, selected: v === m.lugar }, n))))),
       h('label.campo', {}, 'Tus cuentas de Instagram', h('input', { name: 'propias', value: m.propias.join(', '), placeholder: '@micanal' })),
       h('label.marca', {}, h('input', { name: 'permiso', type: 'checkbox', required: true }), 'El video es mío o su autor me dio permiso para publicarlo'),
-      h('p.tenue', {}, 'Se descarga sin marcas de Instagram. Si es de otra cuenta, se añade «Video: @autor» bajo tu marca. Lo que el autor haya escrito dentro del video no se borra.'),
+      h('p.tenue', {}, 'Se descarga sin marcas de Instagram. En la imagen solo se añade tu marca. Lo que el autor haya escrito dentro del video no se borra.'),
       h('div', {}, h('button.boton.si', {}, 'Descargar y poner mi marca')));
     return [f, E.reels.map((r) => h('article.hoja', {}, h('h3', {}, r.autor ? `@${r.autor}` : r.url ? 'Reel' : 'Video propio'),
       r.estado === 'trabajando' && h('p', {}, r.fase), r.error && h('p.error', {}, r.error),
       r.estado === 'listo' && h('video', { src: `/contenido/08-reels/${r.id}/final.mp4`, controls: true, preload: 'metadata', style: 'max-height:320px;max-width:100%' }),
-      r.estado === 'listo' && h('p.tenue', {}, `${r.marca}${r.credito ? ` · ${r.credito}` : ''} · ${r.duracion} s`),
+      r.estado === 'listo' && h('p.tenue', {}, `${r.marca} · ${r.duracion} s`),
+      r.estado === 'listo' && r.credito && h('p', {}, h('strong', {}, 'Para la descripción: '), r.credito.replace('Video: ', 'Video de ')),
       r.estado !== 'trabajando' && h('div.fila', {}, r.estado === 'listo' && h('a.boton.sol', { href: `/contenido/08-reels/${r.id}/final.mp4`, download: `${r.autor || 'video'}-${r.id}.mp4` }, 'Guardar video'),
         r.estado === 'listo' && h('button.boton', { onclick: accion(() => api('POST', '/api/abrir-carpeta', { reel: r.id })) }, 'Abrir carpeta'),
         h('button.boton', { onclick: accion(async () => { if (confirm('¿Borrar este video de tu equipo?')) await api('POST', `/api/reels/${r.id}/borrar`, {}); }) }, 'Borrar'))))];

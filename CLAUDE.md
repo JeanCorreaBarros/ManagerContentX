@@ -5,7 +5,7 @@ Oficina isométrica local (Node ESM, sin compilación) donde agentes de Claude p
 - `npm run demo`: agentes simulados, datos en `demo/`. `npm start`: real. `npm test`: pruebas. Puerto 4317.
 - `servidor/produccion.js`: pasos y dependencias (`PASOS`), encargos y aprobación. `motor.js`: Agent SDK y permisos. `medios.js`: voz, render y ffmpeg. `uplika.js`: conector MCP de Uplika (OAuth). `publicar.js`: qué se envía a cada red.
 - `app/`: app de escritorio de Windows (C#, la compila `instalar.ps1`); enciende y apaga con `/api/app` y `/api/apagar`.
-- `servidor/reels.js`: descarga Reels propios o autorizados y pone la marca. Acredita al autor ajeno y no borra marcas incrustadas.
+- `servidor/reels.js`: descarga Reels propios o autorizados y pone la marca. Da el crédito del autor ajeno para la descripción y no borra marcas incrustadas.
 - `servidor/cuentas.js`: lee perfiles (yt-dlp). `series.js`: lotes con piloto y calendario. `historias.js`: partes con votación en comentarios.
 - `publico/sala.js` y `avatar.js`: oficina y personajes dibujados por código. En `sala.js`, `AREAS` es el suelo, `PUESTOS` los sitios de trabajo y `RATOS` los descansos.
 

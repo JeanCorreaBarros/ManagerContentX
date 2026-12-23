@@ -1,5 +1,5 @@
 // Reels: descarga un Reel propio o autorizado y le pone la marca del dueño. Solo lo usa la pantalla; ningun agente tiene acceso.
-// Nunca borra marcas que ya esten dentro de la imagen, y si el video es de otra cuenta añade el credito al autor.
+// Nunca borra marcas que ya esten dentro de la imagen, y si el video es de otra cuenta prepara el credito para la descripcion.
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -20,7 +20,7 @@ export function enlaceReel(t) {
   if (!/^(www\.|m\.)?instagram\.com$/i.test(u.hostname) || !m) throw new Error('Pega el enlace de un Reel, por ejemplo https://www.instagram.com/reel/ABC123/');
   return `https://www.instagram.com/reel/${m[1]}/`;
 }
-export const creditoDe = (autor, propias) => (autor && !propias.includes(usuario(autor)) ? `Video: @${usuario(autor)}` : '');
+export const creditoDe = (autor, propias) => (autor && !propias.includes(usuario(autor)) ? `Video de @${usuario(autor)}` : '');
 
 function preparar(b) {
   if (b.permiso !== true) throw new Error('Confirma que el video es tuyo o que tienes permiso de su autor.');
@@ -35,8 +35,8 @@ function preparar(b) {
 }
 const fase = (r, t) => { r.fase = t; cambio(); };
 
-/** Escribe la marca (y el credito, si toca) encima del video original. */
-export async function marcar(dir, { marca, credito, lugar }) {
+/** Escribe la marca encima del video original. */
+export async function marcar(dir, { marca, lugar }) {
   const medidas = await ejecutar('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', path.join(dir, 'original.mp4')]);
   const [w, h] = medidas.trim().split('x').map(Number);
   if (!w || !h) throw new Error('Ese archivo no tiene video.');
@@ -48,7 +48,6 @@ export async function marcar(dir, { marca, credito, lugar }) {
     return `drawtext=fontfile='${FUENTE}':textfile=${archivo}:expansion=none:fontsize=${px}:fontcolor=white@${alfa}:borderw=${Math.max(1, Math.round(px / 16))}:bordercolor=black@0.45:x=(w-text_w)/2:y=${Math.round(alto)}`;
   };
   const filtros = [texto('marca.txt', marca, 0.042, y, 0.62)];
-  if (credito) filtros.push(texto('credito.txt', credito, 0.03, y + lado * 0.055, 0.85));
   await ejecutar('ffmpeg', ['-y', '-v', 'error', '-i', 'original.mp4', '-map', '0:v:0', '-map', '0:a:0?', '-vf', `${filtros.join(',')},scale=trunc(iw/2)*2:trunc(ih/2)*2`,
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'final.tmp.mp4'], { cwd: dir });
   fs.renameSync(path.join(dir, 'final.tmp.mp4'), path.join(dir, 'final.mp4'));
