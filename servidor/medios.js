@@ -142,7 +142,9 @@ export async function dibujarImagen(html, salida, tamano) {
 function ponerSubtitulos() {
   const D = window.DATOS, capa = document.createElement('div');
   const vertical = innerHeight > innerWidth;
-  capa.style.cssText = `position:fixed;left:7%;right:${vertical ? 13 : 7}%;top:${vertical ? 69 : 83}%;text-align:center;z-index:2147483647;pointer-events:none;font:900 ${vertical ? 74 : 60}px/1.12 "Arial Black",Arial,sans-serif;color:#fff;-webkit-text-stroke:14px #000;paint-order:stroke fill;`;
+  // Las paginas pueden pedirlos arriba con <html data-subtitulos="arriba">.
+  const arriba = document.documentElement.dataset.subtitulos === 'arriba';
+  capa.style.cssText = `position:fixed;left:7%;right:${vertical ? 13 : 7}%;top:${arriba ? 12.5 : vertical ? 69 : 83}%;text-align:center;z-index:2147483647;pointer-events:none;font:900 ${vertical ? 74 : 60}px/1.12 "Arial Black",Arial,sans-serif;color:#fff;-webkit-text-stroke:14px #000;paint-order:stroke fill;`;
   document.documentElement.appendChild(capa);
   const grupos = [];
   for (const e of D.escenas) {
