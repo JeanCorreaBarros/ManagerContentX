@@ -5,11 +5,11 @@ Tu oficina de agentes de Claude para YouTube, Shorts, Instagram Reels, TikTok y 
 ## Empezar
 
 1. Doble clic en **DEMO.bat** para ver al equipo trabajar sin gastar nada (respuestas de ejemplo; voz y video reales).
-2. Copia `.env.example` como `.env` (INICIAR.bat lo hace por ti) y ábrelo con el Bloc de notas:
-   - `ANTHROPIC_API_KEY`: clave de https://platform.claude.com. Da vida a los agentes y se paga por uso.
+2. Abre **CONECTAR-CLAUDE.bat** y entra con tu cuenta de Claude. Solo hace falta una vez. La oficina usa siempre tu cuenta, nunca una clave de API.
+3. Copia `.env.example` como `.env` (INICIAR.bat lo hace por ti) y ábrelo con el Bloc de notas:
    - `UPLOAD_POST_API_KEY` y `UPLOAD_POST_USER`: de https://app.upload-post.com, después de conectar allí tus redes.
-3. Doble clic en **INICIAR.bat**. Se abre http://localhost:4317.
-4. En **Ajustes**, completa el perfil de tu canal. Luego pulsa **Nueva idea** o pídele un plan a Clara.
+4. Doble clic en **INICIAR.bat**. Se abre http://localhost:4317.
+5. En **Ajustes**, completa el perfil de tu canal. Luego pulsa **Nueva idea** o pídele un plan a Clara.
 
 Necesita Node.js 21 o superior, ffmpeg y Chrome o Edge. No subas `.env` a ningún sitio.
 
@@ -59,6 +59,7 @@ Para leer comentarios, conecta tus redes en Upload-Post con ese permiso. En TikT
 
 ## Límites
 
+- Los agentes gastan del límite de uso de tu plan de Claude, el mismo que usas para conversar. Es para tu uso personal: si algún día ofreces esta oficina a otras personas, Anthropic pide usar claves de API. Si se agota, espera a que se renueve y pulsa Continuar.
 - La animación se hace por código: 2D ilustrada o 3D con Three.js. No genera video realista. El 3D tarda más en montarse.
 - La voz usa el servicio de Microsoft Edge mediante una librería no oficial: envía allí el texto del guion y puede cambiar. Revisa sus condiciones antes de monetizar.
 - En Referencias, Instagram, TikTok y Facebook suelen bloquear los enlaces: sube capturas o videos. De los videos se analizan imágenes, no el audio.

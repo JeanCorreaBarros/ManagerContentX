@@ -213,9 +213,9 @@ async function verAjustes() {
     return [
       h('div.hoja', {}, h('label.campo', {}, 'Perfil del canal (lo leen todos los agentes)', t), h('div', {}, h('button.boton.si', { onclick: accion(async () => { await api('POST', '/api/perfil', { texto: t.value }); avisar('Perfil guardado.'); }) }, 'Guardar perfil'))),
       h('div.hoja', {}, h('h3', {}, 'Conexiones'),
-        h('p', {}, h('strong', {}, 'Claude: '), info.demo ? 'no se usa en modo demo.' : a.claude === 'clave' ? 'usa tu clave de API (.env).' : 'usa la sesión de Claude Code de este equipo.'),
+        h('p', {}, h('strong', {}, 'Claude: '), info.demo ? 'no se usa en modo demo.' : a.claude.conectado ? `usa tu cuenta${a.claude.plan ? ` (plan ${a.claude.plan})` : ''}, sin clave de API.` : 'sin conectar. Abre CONECTAR-CLAUDE.bat y entra con tu cuenta.'),
         h('p', {}, h('strong', {}, 'Upload-Post: '), a.red.conectado ? `conectado (plan ${a.red.plan || 'desconocido'}).` : info.demo ? 'desactivado en modo demo.' : a.red.error || `falta ${a.red.falta.join(' y ')} en el archivo .env. Después, reinicia la oficina.`),
-        h('p.tenue', {}, 'Las claves se escriben solo en el archivo .env de tu equipo, nunca aquí.')),
+        h('p.tenue', {}, 'Las claves de Upload-Post se escriben solo en el archivo .env de tu equipo, nunca aquí.')),
       h('div', {}, h('button.boton', { onclick: accion(() => api('POST', '/api/abrir-carpeta', {})) }, 'Abrir carpeta de contenido'))];
   });
 }

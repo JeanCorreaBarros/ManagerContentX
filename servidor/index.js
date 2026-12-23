@@ -11,6 +11,7 @@ import * as prod from './produccion.js';
 import * as oficina from './oficina.js';
 import * as publicar from './publicar.js';
 import * as cuentas from './cuentas.js';
+import { conexion } from './claude.js';
 import * as series from './series.js';
 import * as historias from './historias.js';
 
@@ -95,7 +96,7 @@ const acciones = {
   'GET /api/ajustes': async () => {
     let red = { conectado: publicar.conectado(), falta: [!UPLOAD_POST.clave && 'UPLOAD_POST_API_KEY', !UPLOAD_POST.usuario && 'UPLOAD_POST_USER'].filter(Boolean) };
     if (red.conectado) { try { red.plan = (await publicar.cuenta()).plan; } catch (e) { red = { conectado: false, error: e.message }; } }
-    return { red, claude: process.env.ANTHROPIC_API_KEY ? 'clave' : 'sesion', perfil: perfilCanal(), carpeta: CONTENIDO, musica: fs.readdirSync(carpeta('musica')).filter((f) => /\.(mp3|m4a|wav|ogg)$/i.test(f)) };
+    return { red, claude: DEMO ? null : await conexion(), perfil: perfilCanal(), carpeta: CONTENIDO, musica: fs.readdirSync(carpeta('musica')).filter((f) => /\.(mp3|m4a|wav|ogg)$/i.test(f)) };
   },
   'POST /api/perfil': async (_, b) => { fs.writeFileSync(path.join(CONTENIDO, 'perfil-canal.md'), String(b.texto || '').slice(0, 8000)); },
   'GET /api/aprendizajes': () => ({ texto: leer(carpeta('aprendizajes', 'aprendizajes.md')) }),

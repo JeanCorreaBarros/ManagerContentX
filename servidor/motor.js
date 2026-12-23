@@ -1,4 +1,5 @@
 // Pone a trabajar a cada agente con el Claude Agent SDK, uno por puesto y varios a la vez.
+import { entorno } from './claude.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { query, tool, createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
@@ -111,13 +112,6 @@ LO QUE HEMOS APRENDIDO
 ${leer(carpeta('aprendizajes', 'aprendizajes.md')).slice(0, 6000) || '(todavía no hay datos propios)'}`;
 }
 
-function entorno() {
-  // Evita heredar ajustes de otra sesion de Claude Code si el programa se abrio desde ella.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_SDK)/.test(k) || k === 'CLAUDE_CODE_OAUTH_TOKEN' || k === 'CLAUDE_CODE_GIT_BASH_PATH'));
-  if (!env.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY;
-  return env;
-}
-
 async function llamar(id, { prompt, cwd, prod, escribir = [], esquema, web, senal, extra, turnosMax = 60 }) {
   const abortController = new AbortController();
   const parar = () => abortController.abort();
@@ -155,10 +149,10 @@ async function llamar(id, { prompt, cwd, prod, escribir = [], esquema, web, sena
   return esquema ? final.structured_output : final.result;
 }
 function traducir(t) {
-  if (/not logged in|invalid (x-)?api.key|authenticat|oauth|\/login|401/i.test(t)) return 'Claude no está conectado. Pon tu ANTHROPIC_API_KEY en el archivo .env (o vuelve a iniciar sesión en Claude Code) y reinicia la oficina.';
-  if (/max_budget/i.test(t)) return 'La tarea llegó al tope de gasto (TOPE_USD_POR_TAREA en .env).';
+  if (/not logged in|invalid (x-)?api.key|authenticat|oauth|\/login|401/i.test(t)) return 'Tu cuenta de Claude no está conectada. Abre CONECTAR-CLAUDE.bat, entra con tu cuenta y pulsa Continuar.';
+  if (/max_budget/i.test(t)) return 'La tarea llegó al tope de uso (TOPE_USD_POR_TAREA en .env).';
   if (/max_turns/i.test(t)) return 'La tarea se alargó demasiado y la detuve. Pulsa Continuar para reintentar.';
-  if (/limit|credit|billing/i.test(t)) return `Se alcanzó un límite de tu cuenta de Claude: ${t.slice(0, 200)}`;
+  if (/limit|credit|billing/i.test(t)) return `Llegaste al límite de uso de tu plan de Claude. Cuando se renueve, pulsa Continuar. Detalle: ${t.slice(0, 200)}`;
   return `El agente no pudo terminar: ${t.slice(0, 300)}`;
 }
 

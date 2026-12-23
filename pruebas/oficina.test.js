@@ -81,3 +81,7 @@ test('votos: claros, dudosos y una persona una vez', () => {
   assert.equal(contar([c('a', 'A', '1'), c('b', 'B', '1')], op).ganadora, null);
   assert.equal(contar([], op).ganadora, null);
 });
+test('los agentes nunca reciben claves de API', async () => {
+  const { entorno } = await import('../servidor/claude.js');
+  assert.deepEqual(entorno({ PATH: 'x', ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_BASE_URL: 'u', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDECODE: '1', CLAUDE_CODE_OAUTH_TOKEN: 't' }), { PATH: 'x', CLAUDE_CODE_OAUTH_TOKEN: 't' });
+});

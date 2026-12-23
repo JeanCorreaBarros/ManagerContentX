@@ -8,6 +8,7 @@ Oficina isométrica local (Node ESM, sin compilación) donde agentes de Claude p
 - `publico/sala.js` y `avatar.js`: oficina y personajes dibujados por código.
 
 Reglas que no se rompen:
+- Los agentes usan siempre la cuenta de Claude del dueño (`servidor/claude.js`). Nunca claves de API.
 - `publicar.js` solo se llama desde `aprobar()`, que solo dispara el botón del dueño. Ningún agente recibe una herramienta para publicar.
 - Todo acceso de los agentes pasa por `permiso()`; no reciben Bash.
 - El contenido generado se sirve con CSP `sandbox` y el HTML como texto; se dibuja en un navegador sin red.
