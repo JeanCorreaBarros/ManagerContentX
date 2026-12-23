@@ -13,9 +13,9 @@ import { CONTENIDO, RAIZ, dentroDe } from './config.js';
 
 export const TAMANOS = { corto: [1080, 1920], largo: [1920, 1080] };
 
-export function ejecutar(cmd, args) {
+export function ejecutar(cmd, args, { cwd } = {}) {
   return new Promise((ok, mal) => {
-    const p = spawn(cmd, args, { windowsHide: true });
+    const p = spawn(cmd, args, { windowsHide: true, cwd });
     let sale = '', err = '';
     p.stdout.on('data', (d) => (sale += d));
     p.stderr.on('data', (d) => (err = (err + d).slice(-4000)));

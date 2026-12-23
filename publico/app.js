@@ -208,6 +208,33 @@ function verReferencias() {
       h('button.boton.sol', { onclick: accion(() => { refsElegidas = [r.id]; return verNueva(); }) }, 'Crear video con esta guía'))))];
   }, { vivo: () => JSON.stringify(E.referencias) });
 }
+function verReels() {
+  abrir('reels', 'Reels', 'media', () => {
+    const m = E.marca || { texto: '', lugar: 'abajo', propias: [] };
+    const f = h('form.hoja', { onsubmit: accion(async () => {
+      const x = f.elements, a = x.archivo.files[0], url = x.url.value.trim(), o = { marca: x.marca.value, lugar: x.lugar.value, propias: x.propias.value, permiso: x.permiso.checked };
+      if (!url && !a) throw new Error('Pega el enlace de un Reel o elige un archivo.');
+      if (a) await api('POST', `/api/reels/archivo?${new URLSearchParams({ ...o, autor: x.autor.value })}`, a); else await api('POST', '/api/reels', { ...o, url });
+      x.url.value = ''; x.archivo.value = ''; x.permiso.checked = false; document.activeElement.blur(); avisar('En marcha. Aparecerá aquí abajo.');
+    }) },
+      h('label.campo', {}, 'Enlace del Reel', h('input', { name: 'url', placeholder: 'https://www.instagram.com/reel/…' })),
+      h('details', {}, h('summary', {}, 'O usa un video de tu equipo'), h('div', { style: 'display:grid;gap:9px;padding-top:9px' },
+        h('label.campo', {}, 'Video', h('input', { name: 'archivo', type: 'file', accept: 'video/*' })), h('label.campo', {}, 'Instagram de su autor (vacío si es tuyo)', h('input', { name: 'autor', maxLength: 60, placeholder: '@autor' })))),
+      h('div.fila.dos', {}, h('label.campo', {}, 'Tu marca de agua', h('input', { name: 'marca', required: true, maxLength: 40, value: m.texto, placeholder: '@MICANAL' })),
+        h('label.campo', {}, 'Dónde', h('select', { name: 'lugar' }, [['abajo', 'Abajo'], ['centro', 'En el centro'], ['arriba', 'Arriba']].map(([v, n]) => h('option', { value: v, selected: v === m.lugar }, n))))),
+      h('label.campo', {}, 'Tus cuentas de Instagram', h('input', { name: 'propias', value: m.propias.join(', '), placeholder: '@micanal' })),
+      h('label.marca', {}, h('input', { name: 'permiso', type: 'checkbox', required: true }), 'El video es mío o su autor me dio permiso para publicarlo'),
+      h('p.tenue', {}, 'Se descarga sin marcas de Instagram. Si es de otra cuenta, se añade «Video: @autor» bajo tu marca. Lo que el autor haya escrito dentro del video no se borra.'),
+      h('div', {}, h('button.boton.si', {}, 'Descargar y poner mi marca')));
+    return [f, E.reels.map((r) => h('article.hoja', {}, h('h3', {}, r.autor ? `@${r.autor}` : r.url ? 'Reel' : 'Video propio'),
+      r.estado === 'trabajando' && h('p', {}, r.fase), r.error && h('p.error', {}, r.error),
+      r.estado === 'listo' && h('video', { src: `/contenido/08-reels/${r.id}/final.mp4`, controls: true, preload: 'metadata', style: 'max-height:320px;max-width:100%' }),
+      r.estado === 'listo' && h('p.tenue', {}, `${r.marca}${r.credito ? ` · ${r.credito}` : ''} · ${r.duracion} s`),
+      r.estado !== 'trabajando' && h('div.fila', {}, r.estado === 'listo' && h('a.boton.sol', { href: `/contenido/08-reels/${r.id}/final.mp4`, download: `${r.autor || 'video'}-${r.id}.mp4` }, 'Guardar video'),
+        r.estado === 'listo' && h('button.boton', { onclick: accion(() => api('POST', '/api/abrir-carpeta', { reel: r.id })) }, 'Abrir carpeta'),
+        h('button.boton', { onclick: accion(async () => { if (confirm('¿Borrar este video de tu equipo?')) await api('POST', `/api/reels/${r.id}/borrar`, {}); }) }, 'Borrar'))))];
+  }, { vivo: () => JSON.stringify(E.reels) });
+}
 async function verRendimiento() {
   const d = await api('GET', '/api/aprendizajes');
   abrir('rendimiento', 'Rendimiento', 'media', () => [
@@ -398,6 +425,7 @@ const BOTONES = [
   ['Cuentas', verCuentas, px('M3 0h5v5H3zM1 7h9v4H1zM10 2h2v2h-2zM10 7h2v3h-1V7z', '#ffb3d1')],
   ['Series', verSeries, px('M0 0h8v3H0zM2 4h8v3H2zM4 8h8v4H4z', '#8fe3c0')],
   ['Referencias', verReferencias, px('M0 1h5v1h7v9H0zM2 4v1h8V4zM2 6v1h6V6z', '#c5b6ff')],
+  ['Reels', verReels, px('M1 0h10v12H1zM2 1v2h2V1zM5 1v2h2V1zM8 1v2h2V1zM5 5v5h1V9h1V8h1V7H7V6H6V5z', '#ffa8e0')],
   ['Rendimiento', verRendimiento, px('M0 7h3v5H0zM4 4h3v8H4zM8 0h3v12H8z', '#ff7f97')],
   ['Ajustes', verAjustes, px('M5 0h2v2h2V1h1v1h1v1h-1v2h2v2h-2v2h1v1h-1v1H9v-1H7v2H5v-2H3v1H2v-1H1V9h1V7H0V5h2V3H1V2h1V1h1v1h2zM5 5v2h2V5z', '#cfd5e2')],
 ];

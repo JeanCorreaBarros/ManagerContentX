@@ -15,7 +15,7 @@ if (fs.existsSync(archivo)) {
   catch { fs.copyFileSync(archivo, `${archivo}.danado-${Date.now()}`); }
 }
 export const estado = {
-  producciones: [], chat: [], referencias: [], cuentas: [], series: [], historias: [], ...guardado,
+  producciones: [], chat: [], referencias: [], cuentas: [], series: [], historias: [], reels: [], marca: null, ...guardado,
   agentes: Object.fromEntries(EQUIPO.map((a) => [a.id, { estado: 'libre', tarea: '', con: null, produccion: null, registro: [] }])),
 };
 // Si el programa se cerro a mitad de un trabajo, se puede reanudar desde el ultimo paso terminado.
@@ -34,8 +34,9 @@ for (const c of estado.cuentas) if (c.fase) { delete c.fase; c.error = 'El progr
 for (const s of estado.series) if (s.estado === 'planeando') { s.estado = s.items.length ? 'pausada' : 'error'; s.error = 'El programa se cerró mientras se planeaba.'; }
 for (const h of estado.historias) for (const x of h.partes) if (x.votacion?.estado === 'contando') x.votacion.estado = 'abierta';
 for (const r of estado.referencias) delete r.estudiando;
+for (const r of estado.reels) if (r.estado === 'trabajando') { r.estado = 'error'; delete r.fase; r.error = 'El programa se cerró a mitad. Vuelve a intentarlo.'; }
 
-let pendiente = null;
+let pendiente = null, reintento = null;
 export function cambio() {
   if (pendiente) return;
   pendiente = setTimeout(() => {
@@ -45,10 +46,17 @@ export function cambio() {
   }, 80);
 }
 export function guardar() {
-  const { producciones, chat, referencias, cuentas, series, historias } = estado;
+  const { producciones, chat, referencias, cuentas, series, historias, reels, marca } = estado;
   const tmp = `${archivo}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ producciones, chat: chat.slice(-200), referencias, cuentas, series, historias }, null, 2));
-  fs.renameSync(tmp, archivo);
+  fs.writeFileSync(tmp, JSON.stringify({ producciones, chat: chat.slice(-200), referencias, cuentas, series, historias, reels, marca }, null, 2));
+  // OneDrive o un antivirus pueden tener el archivo abierto un instante: se reintenta en vez de cerrar la oficina.
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(tmp, archivo); return; } catch (e) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      if (i >= 5) { clearTimeout(reintento); reintento = setTimeout(guardar, 1000); return; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
 }
 export function decir(agente, texto, para = null) {
   bus.emit('evento', { tipo: 'dicho', agente, texto: String(texto).slice(0, 220), para });

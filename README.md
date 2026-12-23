@@ -4,12 +4,13 @@ Tu oficina de agentes de Claude para YouTube, Shorts, Instagram Reels, TikTok y 
 
 ## Empezar
 
-1. Doble clic en **DEMO.bat** para ver al equipo trabajar sin gastar nada (respuestas de ejemplo; voz y video reales).
-2. Abre **CONECTAR-CLAUDE.bat** y entra con tu cuenta de Claude. Solo hace falta una vez. La oficina usa siempre tu cuenta, nunca una clave de API.
-3. Los ajustes están en el archivo `.env` (INICIAR.bat lo crea). No necesita claves.
-4. Doble clic en **INICIAR.bat**. Se abre http://localhost:4317.
-5. En **Cuentas**, pulsa **Conectar Uplika**, autoriza en su página y enlaza tus redes.
-6. En **Ajustes**, completa el perfil de tu canal. Luego pulsa **Nueva idea** o pídele un plan a Clara.
+1. Doble clic en **INSTALAR.bat**. Crea la app **ManagerContentX** en esta carpeta, con accesos en el escritorio y en el menú Inicio.
+2. Abre la app y pulsa **Encender**. La oficina se abre en su propia ventana. Con **Apagar**, se guarda el trabajo y se detiene todo.
+3. La primera vez, pulsa **Conectar Claude** y entra con tu cuenta. La oficina usa siempre tu cuenta, nunca una clave de API.
+4. En **Cuentas**, pulsa **Conectar Uplika**, autoriza en su página y enlaza tus redes.
+5. En **Ajustes**, completa el perfil de tu canal. Luego pulsa **Nueva idea** o pídele un plan a Clara.
+
+Si mueves la carpeta, abre INSTALAR.bat otra vez. **DESINSTALAR.bat** quita la app y conserva tus videos. También puedes trabajar sin la app: **INICIAR.bat** abre la oficina y **DEMO.bat** la muestra con respuestas de ejemplo, sin gastar nada.
 
 Necesita Node.js 21 o superior, ffmpeg y Chrome o Edge. No subas `.env` a ningún sitio.
 
@@ -45,6 +46,10 @@ En **Cuentas**, pega el enlace de un perfil. Nico lee la lista de videos (hasta 
 **Historia por partes:** cada video termina con 2 a 4 opciones y pide comentar la letra. Al publicarse, Sol revisa los comentarios cada media hora. Cuando cierra la votación (24 h si no lo cambias), cuenta un voto por persona en cada red y el equipo prepara la parte siguiente con la opción ganadora. Tú la apruebas antes de publicarla. Si hay empate, no hay votos o alguna red falla, decides tú. También puedes pegar los comentarios a mano.
 
 Sol lee los comentarios de YouTube, Instagram y Facebook. TikTok no permite leerlos: pega los suyos a mano si quieres que cuenten.
+
+## Reels con tu marca
+
+En **Reels**, pega el enlace de un Reel tuyo o que tengas permiso para publicar, o elige un video de tu equipo. Se guarda en `contenido/08-reels` con tu marca de agua. Si el video es de otra cuenta, se añade «Video: @autor». Las marcas que su autor puso dentro de la imagen no se borran.
 
 ## Publicar con Uplika
 

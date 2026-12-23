@@ -91,3 +91,11 @@ test('los agentes nunca reciben claves de API', async () => {
   const { entorno } = await import('../servidor/claude.js');
   assert.deepEqual(entorno({ PATH: 'x', ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_BASE_URL: 'u', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDECODE: '1', CLAUDE_CODE_OAUTH_TOKEN: 't' }), { PATH: 'x', CLAUDE_CODE_OAUTH_TOKEN: 't' });
 });
+test('los Reels exigen un enlace de Instagram y acreditan al autor ajeno', async () => {
+  const { enlaceReel, creditoDe, descargar } = await import('../servidor/reels.js');
+  assert.equal(enlaceReel('https://www.instagram.com/usuario/reel/DgN6szkzX-m/?igsh=x'), 'https://www.instagram.com/reel/DgN6szkzX-m/');
+  for (const x of ['https://instagram.com.malo.com/reel/ABCDEF/', 'https://www.instagram.com/usuario/', 'file:///reel/ABCDEF', '--exec']) assert.throws(() => enlaceReel(x));
+  assert.equal(creditoDe('otra.cuenta', ['mia']), 'Video: @otra.cuenta');
+  assert.equal(creditoDe('MIA', ['mia']), '');
+  assert.throws(() => descargar({ url: 'https://www.instagram.com/reel/ABCDEF/', marca: '@YO', permiso: false }), /permiso/);
+});

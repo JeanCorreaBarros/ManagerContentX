@@ -15,6 +15,7 @@ import * as cuentas from './cuentas.js';
 import { conexion } from './claude.js';
 import * as series from './series.js';
 import * as historias from './historias.js';
+import * as reels from './reels.js';
 
 const TIPOS = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', woff2: 'font/woff2', json: 'text/plain', md: 'text/plain', txt: 'text/plain' };
 const HOSTS = new Set([`localhost:${PUERTO}`, `127.0.0.1:${PUERTO}`]);
@@ -49,7 +50,9 @@ const pedirProd = (id) => { const p = buscar(id); if (!p) throw new Error('No en
 const pedirRef = (id) => { const r = estado.referencias.find((x) => x.id === id); if (!r) throw new Error('No encuentro esa referencia.'); return r; };
 const pedirCuenta = (id) => { const c = estado.cuentas.find((x) => x.id === id); if (!c) throw new Error('No encuentro esa cuenta.'); return c; };
 const pedirHistoria = (id) => { const h = historias.buscarHistoria(id); if (!h) throw new Error('No encuentro esa historia.'); return h; };
+const pedirReel = (id) => { const r = reels.buscarReel(id); if (!r) throw new Error('No encuentro ese Reel.'); return r; };
 const pedirSerie = (id) => { const s = series.buscarSerie(id); if (!s) throw new Error('No encuentro esa serie.'); return s; };
+const ocupados = () => estado.producciones.filter((p) => ['en_curso', 'publicando'].includes(p.estado)).length + estado.reels.filter((r) => r.estado === 'trabajando').length || Object.values(estado.agentes).filter((a) => a.estado !== 'libre').length;
 const leer = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 
 const acciones = {
@@ -94,8 +97,17 @@ const acciones = {
   'POST /api/historias/:id/estado': (id, b) => historias.cambiarEstado(pedirHistoria(id), b.accion),
   'POST /api/historias/:id/decidir': (id, b) => historias.decidir(pedirHistoria(id), b.clave),
   'POST /api/historias/:id/contar': (id, b) => historias.contarYa(pedirHistoria(id), b.texto),
+  'POST /api/reels': (_, b) => ({ id: reels.descargar(b).id }),
+  'POST /api/reels/:id/borrar': (id) => reels.borrar(pedirReel(id)),
   'POST /api/reunion': () => oficina.reunion(),
   'POST /api/chat': (_, b) => { if (!String(b.texto || '').trim()) throw new Error('Escribe un mensaje.'); oficina.hablar(b.para, b.texto); },
+  // Las usa la app de escritorio (app/ManagerContentX.cs) para saber si la oficina esta encendida y para apagarla.
+  'GET /api/app': () => ({ app: 'ManagerContentX', pid: process.pid, demo: DEMO, trabajando: ocupados() }),
+  'POST /api/apagar': () => {
+    if (estado.producciones.some((p) => p.estado === 'publicando')) throw new Error('Se está publicando un video. Espera a que termine.');
+    for (const p of estado.producciones) if (p.estado === 'en_curso') prod.detener(p);
+    setTimeout(() => { guardar(); process.exit(0); }, 1200);
+  },
   'GET /api/ajustes': async () => {
     return { claude: DEMO ? null : await conexion(), perfil: perfilCanal(), carpeta: CONTENIDO, musica: fs.readdirSync(carpeta('musica')).filter((f) => /\.(mp3|m4a|wav|ogg)$/i.test(f)) };
   },
@@ -107,7 +119,7 @@ const acciones = {
   'POST /api/perfil': async (_, b) => { fs.writeFileSync(path.join(CONTENIDO, 'perfil-canal.md'), String(b.texto || '').slice(0, 8000)); },
   'GET /api/aprendizajes': () => ({ texto: leer(carpeta('aprendizajes', 'aprendizajes.md')) }),
   'POST /api/abrir-carpeta': async (_, b) => {
-    const d = b.id ? prod.dirDe(pedirProd(b.id)) : CONTENIDO;
+    const d = b.id ? prod.dirDe(pedirProd(b.id)) : b.reel ? reels.dirReel(pedirReel(b.reel)) : CONTENIDO;
     const cmd = { win32: 'explorer.exe', darwin: 'open' }[process.platform] || 'xdg-open';
     spawn(cmd, [d], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
   },
@@ -137,12 +149,17 @@ const servidor = http.createServer(async (req, res) => {
       oficina.prepararArchivo(r, destino);
       return responder(res, 200, { id: r.id });
     }
+    if (ruta === '/api/reels/archivo' && req.method === 'POST') {
+      if (Number(req.headers['content-length']) > 1e9) throw new Error('Máximo 1 GB por archivo.');
+      const r = await reels.desdeArchivo(Object.fromEntries(url.searchParams), (f) => pipeline(req, fs.createWriteStream(f)));
+      return responder(res, 200, { id: r.id });
+    }
     if (ruta === '/uplika/vuelta' && req.method === 'GET') {
       let error = ''; try { await uplika.volver(url.searchParams); } catch (e) { error = e.message; }
       res.writeHead(302, { Location: `/#uplika${error ? `=${encodeURIComponent(error)}` : ''}`, 'Referrer-Policy': 'no-referrer' }); return res.end();
     }
     if (ruta.startsWith('/api/')) {
-      const m = /^\/api\/(producciones|referencias|cuentas|series|historias)\/([\w-]+)(\/[a-z]+)?$/.exec(ruta);
+      const m = /^\/api\/(producciones|referencias|cuentas|series|historias|reels)\/([\w-]+)(\/[a-z]+)?$/.exec(ruta);
       const fn = acciones[`${req.method} ${ruta}`] || (m && acciones[`${req.method} /api/${m[1]}/:id${m[3] || ''}`]);
       if (!fn) return responder(res, 404, { error: 'No existe.' });
       const r = await fn(m?.[2], req.method === 'POST' ? await cuerpo(req) : {});
