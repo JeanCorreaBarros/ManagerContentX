@@ -1,0 +1,61 @@
+// Estado unico de la oficina: se guarda en disco y se emite en vivo a la pantalla.
+import fs from 'node:fs';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { DATOS } from './config.js';
+import { EQUIPO } from './equipo.js';
+
+export const bus = new EventEmitter();
+bus.setMaxListeners(100);
+const archivo = path.join(DATOS, 'estado.json');
+
+let guardado = { producciones: [], chat: [], referencias: [] };
+if (fs.existsSync(archivo)) {
+  try { guardado = JSON.parse(fs.readFileSync(archivo, 'utf8')); }
+  catch { fs.copyFileSync(archivo, `${archivo}.danado-${Date.now()}`); }
+}
+export const estado = {
+  ...guardado,
+  agentes: Object.fromEntries(EQUIPO.map((a) => [a.id, { estado: 'libre', tarea: '', con: null, produccion: null, registro: [] }])),
+};
+// Si el programa se cerro a mitad de un trabajo, se puede reanudar desde el ultimo paso terminado.
+for (const p of estado.producciones) {
+  if (['en_curso', 'publicando'].includes(p.estado)) {
+    p.error = p.estado === 'publicando'
+      ? 'El programa se cerró mientras se enviaba. Revisa en Upload-Post qué redes llegaron a salir antes de reintentar.'
+      : 'El programa se cerró a mitad del trabajo. Puedes continuar donde quedó.';
+    p.estado = 'pausada';
+  }
+  for (const k in p.pasos) if (p.pasos[k] === 'en_curso') p.pasos[k] = 'pendiente';
+}
+
+let pendiente = null;
+export function cambio() {
+  if (pendiente) return;
+  pendiente = setTimeout(() => {
+    pendiente = null;
+    guardar();
+    bus.emit('evento', { tipo: 'estado', estado });
+  }, 80);
+}
+export function guardar() {
+  const { producciones, chat, referencias } = estado;
+  const tmp = `${archivo}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ producciones, chat: chat.slice(-200), referencias }, null, 2));
+  fs.renameSync(tmp, archivo);
+}
+export function decir(agente, texto, para = null) {
+  bus.emit('evento', { tipo: 'dicho', agente, texto: String(texto).slice(0, 220), para });
+  anotar(agente, `💬 ${texto}`);
+}
+export function anotar(agente, texto) {
+  const a = estado.agentes[agente];
+  a.registro.push({ t: Date.now(), texto: String(texto).slice(0, 600) });
+  if (a.registro.length > 60) a.registro.shift();
+  cambio();
+}
+export function chat(de, texto) {
+  estado.chat.push({ de, texto, t: Date.now() });
+  cambio();
+}
+export const buscar = (id) => estado.producciones.find((p) => p.id === id);

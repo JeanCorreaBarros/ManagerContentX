@@ -1,0 +1,313 @@
+import { Sala, W, H } from './sala.js';
+import { retrato } from './avatar.js';
+
+const $ = (s) => document.querySelector(s);
+function h(tipo, props = {}, ...hijos) {
+  const [t, ...cl] = tipo.split('.'), e = document.createElement(t || 'div');
+  if (cl.length) e.className = cl.join(' ');
+  for (const [k, v] of Object.entries(props)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
+  e.append(...hijos.flat(3).filter((x) => x !== null && x !== undefined && x !== false && x !== ''));
+  return e;
+}
+const RED = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook' };
+const ESTADO = { propuesta: 'Propuesta', en_curso: 'En marcha', esperando_aprobacion: 'Espera tu aprobación', publicando: 'Enviando', publicada: 'Aprobada y enviada', lista: 'Guardada, sin publicar', pausada: 'En pausa', descartada: 'Descartada', programado: 'Programado', procesando: 'Procesando', publicado: 'Publicado', error: 'Falló' };
+let E, equipo = [], PASOS = {}, info = {}, sala;
+const nombre = (id) => equipo.find((a) => a.id === id)?.nombre || id;
+const pendientes = () => E.producciones.filter((p) => p.estado === 'esperando_aprobacion');
+const contenido = (p, ...r) => `/contenido/02-producciones/${[p.id, ...r].map(encodeURIComponent).join('/')}?v=${p.avisada || 0}`;
+
+async function api(metodo, ruta, datos) {
+  const r = await fetch(ruta, { method: metodo, headers: { 'X-Oficina': '1' }, body: datos === undefined ? undefined : datos instanceof Blob ? datos : JSON.stringify(datos) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+function avisar(texto, mal) { const d = h(mal ? 'div.mal' : 'div', {}, texto); $('#avisos').append(d); setTimeout(() => d.remove(), mal ? 9000 : 5000); }
+const accion = (fn) => async (ev) => {
+  const b = ev?.currentTarget instanceof HTMLButtonElement ? ev.currentTarget : ev?.submitter;
+  ev?.preventDefault?.(); if (b) b.disabled = true;
+  try { await fn(ev); } catch (e) { avisar(e.message === 'Failed to fetch' ? 'La oficina está cerrada. Vuelve a abrir INICIAR.bat.' : e.message, true); } finally { if (b) b.disabled = false; }
+};
+
+// ---------- Ventanas ----------
+const ventanas = new Map();
+let capa = 100;
+function abrir(id, titulo, clase, pintar, { vivo } = {}) {
+  let v = ventanas.get(id);
+  if (!v) {
+    const cuerpo = h('div.cuerpo'), cab = h('header', {}, h('h2', {}, titulo), h('button.cerrar', { type: 'button', 'aria-label': `Cerrar ${titulo}`, onclick: () => cerrar(id) }, 'X'));
+    const el = h(`section.ventana${clase ? `.${clase}` : ''}`, { role: 'dialog', 'aria-label': titulo, tabIndex: -1 }, cab, cuerpo);
+    v = { el, cuerpo, foco: document.activeElement }; ventanas.set(id, v); $('#ventanas').append(el);
+    const n = ventanas.size - 1, ancho = el.offsetWidth;
+    el.style.left = `${Math.max(8, Math.min(innerWidth - ancho - 8, (innerWidth - ancho) / 2 + n * 28))}px`; el.style.top = `${16 + n * 24}px`;
+    el.addEventListener('pointerdown', () => (el.style.zIndex = ++capa));
+    cab.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('button')) return;
+      const dx = ev.clientX - el.offsetLeft, dy = ev.clientY - el.offsetTop; cab.setPointerCapture(ev.pointerId);
+      const mueve = (m) => { el.style.left = `${Math.max(60 - el.offsetWidth, Math.min(innerWidth - 60, m.clientX - dx))}px`; el.style.top = `${Math.max(0, Math.min(innerHeight - 110, m.clientY - dy))}px`; };
+      cab.addEventListener('pointermove', mueve); cab.addEventListener('lostpointercapture', () => cab.removeEventListener('pointermove', mueve), { once: true });
+    });
+    el.addEventListener('keydown', (ev) => ev.key === 'Escape' && cerrar(id));
+  }
+  v.el.style.zIndex = ++capa; v.pintar = pintar; v.vivo = vivo; refrescar(v); v.el.focus({ preventScroll: true });
+  return v;
+}
+function cerrar(id) { const v = ventanas.get(id); if (!v) return; v.el.remove(); ventanas.delete(id); if (id.startsWith('agente')) sala.marcado = null; v.foco?.focus?.(); }
+function refrescar(v) {
+  const y = v.cuerpo.scrollTop, listas = [...v.cuerpo.querySelectorAll('.registro,.charla')].map((x) => [x.scrollTop, x.scrollTop + x.clientHeight >= x.scrollHeight - 8]);
+  v.firma = v.vivo?.();
+  v.cuerpo.replaceChildren(...[v.pintar()].flat(3).filter(Boolean)); v.cuerpo.scrollTop = y;
+  v.cuerpo.querySelectorAll('.registro,.charla').forEach((x, i) => { const [t, abajo] = listas[i] || [0, true]; x.scrollTop = abajo ? x.scrollHeight : t; });
+}
+// Las ventanas vivas se repintan solo si cambio lo que muestran y nadie esta escribiendo en ellas.
+function refrescarVivas() {
+  for (const v of ventanas.values()) {
+    if (!v.vivo || v.vivo() === v.firma) continue;
+    const a = document.activeElement;
+    if (v.cuerpo.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value) continue;
+    refrescar(v);
+  }
+}
+
+// ---------- Secciones ----------
+let refsElegidas = [];
+async function verNueva() {
+  const aj = await api('GET', '/api/ajustes');
+  abrir('nueva', 'Nueva idea', 'media', () => {
+    const f = h('form', { className: 'cuerpo', style: 'padding:0', onsubmit: accion(async () => {
+      const d = new FormData(f), r = await api('POST', '/api/producciones', { idea: d.get('idea'), formato: d.get('formato'), duracion: d.get('duracion'), musica: d.get('musica'), redes: d.getAll('red'), referencias: d.getAll('ref') });
+      refsElegidas = []; cerrar('nueva'); avisar('Encargo en marcha. Mira cómo trabaja el equipo.'); return r;
+    }) },
+      h('label.campo', {}, '¿De qué va el video?', h('textarea', { name: 'idea', required: true, minLength: 5, maxLength: 3000, rows: 4, placeholder: 'Ej.: por qué los pulpos prefieren caminar, contado por un pulpo gruñón' })),
+      h('div.fila.dos', {},
+        h('label.campo', {}, 'Formato', h('select', { name: 'formato', onchange: (e) => { const corto = e.target.value === 'corto', dur = f.elements.duracion; dur.max = corto ? 90 : 600; dur.value = corto ? 35 : 180; for (const c of f.querySelectorAll('[name=red]')) c.checked = corto || ['youtube', 'facebook'].includes(c.value); } }, h('option', { value: 'corto' }, 'Corto vertical (Shorts, Reels, TikTok)'), h('option', { value: 'largo' }, 'Largo horizontal (YouTube)'))),
+        h('label.campo', {}, 'Duración en segundos', h('input', { name: 'duracion', type: 'number', min: 10, max: 90, value: 35, required: true })),
+        h('label.campo', {}, 'Música de fondo', h('select', { name: 'musica' }, h('option', { value: '' }, 'Sin música'), aj.musica.map((m) => h('option', { value: m }, m))))),
+      h('fieldset', { style: 'border:0;padding:0' }, h('legend', { style: 'font-weight:700;font-size:12.5px' }, 'Redes'), h('div.fila', {}, Object.entries(RED).map(([k, n]) => h('label.marca', {}, h('input', { type: 'checkbox', name: 'red', value: k, checked: true }), n)))),
+      E.referencias.length > 0 && h('fieldset', { style: 'border:0;padding:0' }, h('legend', { style: 'font-weight:700;font-size:12.5px' }, 'Usar como guía'), h('div', { style: 'max-height:130px;overflow:auto;display:grid' }, E.referencias.map((r) => h('label.marca', {}, h('input', { type: 'checkbox', name: 'ref', value: r.id, checked: refsElegidas.includes(r.id) }), r.nombre)))),
+      h('p.tenue', {}, `Cada video usa tu cuenta de Claude en unas 12 tareas o más. ${aj.musica.length ? '' : 'Para usar música, deja archivos con licencia en contenido/00-musica.'}`),
+      h('div', {}, h('button.boton.si', {}, 'Empezar')));
+    return f;
+  });
+}
+function tarjeta(p) {
+  const actuales = Object.entries(p.pasos).filter(([, v]) => v === 'en_curso').map(([k]) => `${PASOS[k].nombre} (${nombre(PASOS[k].agente)})`);
+  const post = (a) => accion(() => api('POST', `/api/producciones/${p.id}/${a}`, {}));
+  return h('article.hoja', {},
+    h('div.titular', {}, h('h3', {}, p.titulo), h(`span.estado.${p.estado}`, {}, ESTADO[p.estado])),
+    p.estado !== 'propuesta' && h('ol.pasos', { 'aria-label': 'Pasos' }, Object.entries(PASOS).map(([k, d]) => h(`li.${p.pasos[k]}`, { title: `${d.nombre}: ${p.pasos[k].replace('_', ' ')}` }))),
+    actuales.length > 0 && h('p.tenue', {}, `Ahora: ${actuales.join(', ')}`),
+    p.estado === 'propuesta' && h('p', {}, p.idea),
+    p.error && h('p.error', {}, p.error),
+    Object.entries(p.envios).map(([r, e]) => h('p.tenue', {}, `${RED[r]}: ${ESTADO[e.estado]}${e.fecha ? ` para ${e.fecha.replace('T', ' ')}` : ''} ${e.error || ''} `, e.url && /^https:/.test(e.url) && h('a', { href: e.url, target: '_blank', rel: 'noreferrer' }, 'Ver'))),
+    h('div.fila', {},
+      p.estado === 'propuesta' && h('button.boton.si', { onclick: post('iniciar') }, 'Empezar'),
+      p.estado === 'pausada' && h('button.boton.sol', { onclick: post('iniciar') }, 'Continuar'),
+      p.estado === 'en_curso' && h('button.boton', { onclick: post('detener') }, 'Pausar'),
+      p.estado === 'esperando_aprobacion' && h('button.boton.sol', { onclick: accion(() => verAprobar(p.id)) }, 'Revisar y aprobar'),
+      p.estado === 'lista' && h('button.boton', { onclick: accion(() => verAprobar(p.id)) }, 'Ver video'),
+      p.estado !== 'propuesta' && h('button.boton', { onclick: accion(() => verMaterial(p)) }, 'Material'),
+      ['propuesta', 'pausada'].includes(p.estado) && h('button.boton.no', { onclick: post('descartar') }, 'Descartar'),
+      p.costo > 0 && h('span.tenue', {}, `Uso estimado: ${p.costo.toFixed(2)} USD`)));
+}
+function verProducciones() {
+  abrir('producciones', 'Producciones', 'media', () => {
+    const l = E.producciones.filter((p) => p.estado !== 'descartada');
+    return l.length ? l.map(tarjeta) : h('div.hoja', {}, h('p', {}, 'Aún no hay videos. Cuéntale una idea al equipo y míralos ponerse en marcha.'), h('div', {}, h('button.boton.si', { onclick: accion(verNueva) }, 'Nueva idea')));
+  }, { vivo: () => JSON.stringify(E.producciones) });
+}
+async function verMaterial(p) {
+  const d = await api('GET', `/api/producciones/${p.id}`);
+  abrir(`material-${p.id}`, 'Material', 'media', () => [
+    h('h3', {}, p.titulo),
+    d.guion?.escenas && h('details.hoja', { open: true }, h('summary', {}, 'Guion'), h('ol', { style: 'padding-left:22px;display:grid;gap:8px' }, d.guion.escenas.map((e) => h('li', {}, e.narracion, h('br'), h('span.tenue', {}, e.visual))))),
+    d.brief && h('details.hoja', {}, h('summary', {}, 'Encargo'), h('pre', {}, d.brief)),
+    d.investigacion && h('details.hoja', {}, h('summary', {}, 'Investigación'), h('pre', {}, d.investigacion)),
+    revisiones(p),
+    h('div', {}, h('button.boton', { onclick: accion(() => api('POST', '/api/abrir-carpeta', { id: p.id })) }, 'Abrir carpeta'))]);
+}
+const revisiones = (p) => p.revisiones.length > 0 && h('details.hoja', {}, h('summary', {}, `Revisiones del equipo (${p.revisiones.length})`), p.revisiones.map((r) => h('div', {}, h('strong', {}, `${nombre(r.de)} a ${nombre(r.para)}: `), r.comentario, r.cambios.length > 0 && h('ul', { style: 'padding-left:20px' }, r.cambios.map((c) => h('li', {}, c))))));
+
+async function verAprobar(id) {
+  const l = pendientes(), p = id ? E.producciones.find((x) => x.id === id) : l[0];
+  if (!p) return abrir('aprobar', 'Aprobar', 'media', () => h('div.hoja', {}, h('p', {}, 'No hay nada esperando tu aprobación. Clara te avisará en cuanto haya un video listo.')));
+  const d = await api('GET', `/api/producciones/${p.id}`);
+  const redes = p.redes.filter((r) => d.publicacion?.redes?.[r] && !(p.envios[r] && p.envios[r].estado !== 'error'));
+  const datos = Object.fromEntries(redes.map((r) => [r, { ...d.publicacion.redes[r], activa: true, ya: false }]));
+  let ver = redes[0];
+  cerrar('aprobar');
+  // El video se crea una vez para que no se reinicie al editar los textos.
+  const media = h('video', { src: contenido(p, 'video.mp4'), poster: contenido(p, 'miniatura', 'miniatura.jpg'), controls: true, playsInline: true, preload: 'metadata' });
+  const v = abrir('aprobar', 'Aprobar', 'ancha', () => {
+    const activas = redes.filter((r) => datos[r].activa), x = datos[ver];
+    const programar = activas.some((r) => !datos[r].ya), lugares = activas.map((r) => RED[r]).join(', ');
+    const texto = !info.conectado ? 'Aprobar y guardar' : programar ? (activas.some((r) => datos[r].ya) ? 'Aprobar y enviar' : 'Aprobar y programar') : 'Aprobar y publicar ya';
+    const campo = (etq, el) => h('label.campo', {}, etq, el);
+    const cambios = h('textarea', { id: 'txt-cambios', rows: 2, placeholder: 'Ej.: la voz más alegre y la portada con menos texto' });
+    return [
+      l.length > 1 && h('label.campo', {}, 'Pendientes', h('select', { onchange: (e) => accion(() => verAprobar(e.target.value))() }, l.map((q) => h('option', { value: q.id, selected: q.id === p.id }, q.titulo)))),
+      h('h3', {}, p.titulo), p.error && h('p.error', {}, p.error),
+      h(`div.aprobar${p.formato === 'largo' ? '.largo' : ''}`, {},
+        h('div', { style: 'display:grid;gap:10px' }, media, h('details', {}, h('summary', {}, 'Miniatura'), h('img.mini', { src: contenido(p, 'miniatura', 'miniatura.jpg'), alt: `Miniatura de ${p.titulo}` }))),
+        h('div', { style: 'display:grid;gap:12px;min-width:0' },
+          p.comentarioLider && h('div.nota', {}, h('strong', {}, 'Clara: '), p.comentarioLider),
+          x && h('div.pestanas', { role: 'tablist' }, redes.map((r) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(r === ver), onclick: () => { ver = r; refrescar(v); } }, RED[r] + (datos[r].activa ? '' : ' (no)')))),
+          x && h('div.hoja', {},
+            h('label.marca', {}, h('input', { type: 'checkbox', checked: x.activa, onchange: (e) => { x.activa = e.target.checked; refrescar(v); } }), `Incluir ${RED[ver]}`),
+            campo('Título', h('input', { value: x.titulo, maxLength: 100, oninput: (e) => (x.titulo = e.target.value) })),
+            campo('Descripción', h('textarea', { rows: 4, value: x.descripcion, oninput: (e) => (x.descripcion = e.target.value) })),
+            campo('Hashtags, separados por espacios', h('input', { value: x.hashtags.map((t) => `#${t.replace(/^#/, '')}`).join(' '), oninput: (e) => (x.hashtags = e.target.value.split(/[\s,]+/).map((t) => t.replace(/^#/, '')).filter(Boolean)) })),
+            campo(`Fecha y hora (${info.zona})`, h('input', { type: 'datetime-local', value: x.fecha || '', disabled: x.ya, onchange: (e) => (x.fecha = e.target.value) })),
+            h('label.marca', {}, h('input', { type: 'checkbox', checked: x.ya, onchange: (e) => { x.ya = e.target.checked; refrescar(v); } }), 'Publicar ya, sin programar')),
+          !info.conectado && h('p.nota', {}, info.demo ? 'Modo demo: al aprobar solo se guarda en la carpeta demo.' : 'Upload-Post no está conectado. Al aprobar, el video y sus textos quedan listos en 06-listos para que los subas tú.'),
+          h('div', {}, h('button.boton.si', { disabled: !activas.length, onclick: accion(async () => {
+            await api('POST', `/api/producciones/${p.id}/aprobar`, { redes: Object.fromEntries(activas.map((r) => { const { titulo, descripcion, hashtags, fecha, ya } = datos[r]; return [r, { titulo, descripcion, hashtags, fecha: ya ? null : fecha }]; })) });
+            cerrar('aprobar'); avisar(info.conectado ? `Aprobado. Gael lo envía a ${lugares}.` : 'Aprobado y guardado en 06-listos.');
+          }) }, `${texto} en ${activas.length} ${activas.length === 1 ? 'red' : 'redes'}`)),
+          !Object.keys(p.envios).length && h('div.hoja', {}, campo('¿Quieres cambiar algo?', cambios), h('div.fila', {},
+            h('button.boton', { onclick: accion(async () => { await api('POST', `/api/producciones/${p.id}/cambios`, { texto: cambios.value }); cerrar('aprobar'); avisar('Clara reparte los cambios entre el equipo.'); }) }, 'Pedir cambios'),
+            h('button.boton.no', { onclick: accion(async () => { await api('POST', `/api/producciones/${p.id}/descartar`, {}); cerrar('aprobar'); avisar('Descartado. Sus archivos siguen en la carpeta.'); }) }, 'Descartar video'))),
+          revisiones(p)))];
+  });
+}
+function verCronograma() {
+  abrir('cronograma', 'Cronograma', 'media', () => {
+    const f = E.producciones.filter((p) => p.calendario && p.estado !== 'descartada').flatMap((p) => Object.entries(p.calendario).map(([red, fecha]) => ({ red, fecha, p }))).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    if (!f.length) return h('div.hoja', {}, h('p', {}, 'El calendario está vacío. Gael propone fechas en cuanto un guion está listo. También puedes pedirle a Clara un plan para toda la semana.'));
+    const dias = Object.groupBy(f, (x) => x.fecha.slice(0, 10));
+    return Object.entries(dias).map(([d, xs]) => h('div.hoja', { style: 'gap:2px' }, h('h3', {}, new Date(`${d}T12:00`).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })), xs.map((x) => h('div.dia', {}, h('strong', {}, x.fecha.slice(11)), h('span', {}, RED[x.red]), h('span', {}, x.p.titulo), h(`span.estado.${x.p.estado}`, {}, ESTADO[x.p.envios[x.red]?.estado || x.p.estado])))));
+  }, { vivo: () => JSON.stringify(E.producciones.map((p) => [p.titulo, p.calendario, p.estado, p.envios])) });
+}
+function verReferencias() {
+  abrir('referencias', 'Referencias', 'media', () => {
+    const f = h('form.hoja', { onsubmit: accion(async () => {
+      const url = f.elements.url.value.trim(), nota = f.elements.nota.value, archivos = [...f.elements.archivo.files];
+      if (!url && !archivos.length) throw new Error('Pega un enlace o elige un archivo.');
+      if (url) await api('POST', '/api/referencias', { url, nota });
+      for (const a of archivos) await api('POST', `/api/referencias/archivo?nombre=${encodeURIComponent(a.name)}&nota=${encodeURIComponent(nota)}`, a);
+      f.reset(); document.activeElement.blur(); refrescar(ventanas.get('referencias')); avisar('Referencia guardada.');
+    }) },
+      h('label.campo', {}, 'Enlace a un canal, perfil o video', h('input', { name: 'url', type: 'url', placeholder: 'https://www.instagram.com/…' })),
+      h('label.campo', {}, 'O sube videos, imágenes o documentos', h('input', { name: 'archivo', type: 'file', multiple: true })),
+      h('label.campo', {}, '¿Qué te gusta de esto?', h('input', { name: 'nota', maxLength: 500 })),
+      h('p.tenue', {}, 'Instagram, TikTok y Facebook suelen impedir la entrada a los agentes. Si sigues un canal de esas redes, sube también capturas o un par de videos.'),
+      h('div', {}, h('button.boton.si', {}, 'Guardar referencia')));
+    return [f, E.referencias.map((r) => h('article.hoja', {}, h('h3', {}, r.nombre), r.nota && h('p', {}, r.nota), r.error && h('p.error', {}, r.error), h('div.fila', {},
+      h('button.boton', { disabled: Boolean(r.estudiando), onclick: accion(() => api('POST', `/api/referencias/${r.id}/estudiar`, {})) }, r.estudiando ? 'Nico la está estudiando…' : r.informe ? 'Volver a estudiar' : 'Que Nico la estudie'),
+      r.informe && h('button.boton', { onclick: accion(async () => { const d = await api('GET', `/api/referencias/${r.id}`); abrir(`informe-${r.id}`, 'Informe de Nico', 'media', () => h('pre.hoja', {}, d.informe)); }) }, 'Leer informe'),
+      h('button.boton.sol', { onclick: accion(() => { refsElegidas = [r.id]; return verNueva(); }) }, 'Crear video con esta guía'))))];
+  }, { vivo: () => JSON.stringify(E.referencias) });
+}
+async function verRendimiento() {
+  const d = await api('GET', '/api/aprendizajes');
+  abrir('rendimiento', 'Rendimiento', 'media', () => [
+    h('div.hoja', {}, h('p', {}, 'Nico revisa las métricas y las referencias, explica qué funciona y qué no, y cada especialista se compromete a un cambio. Esos aprendizajes entran en los próximos videos.'), h('div', {}, h('button.boton.sol', { onclick: accion(async () => { await api('POST', '/api/reunion', {}); avisar('El equipo se reúne. Clara avisará en el chat al terminar.'); }) }, 'Reunir al equipo'))),
+    d.texto ? h('pre.hoja', {}, d.texto) : h('p.tenue', {}, 'Todavía no hay aprendizajes. Necesitas videos publicados con Upload-Post o capturas de tus estadísticas en Referencias.')]);
+}
+async function verAjustes() {
+  const a = await api('GET', '/api/ajustes');
+  abrir('ajustes', 'Ajustes', 'media', () => {
+    const t = h('textarea', { rows: 11, value: a.perfil || 'Nombre del canal:\nNicho o tema:\nA quién va dirigido:\nTono y personalidad:\nIdioma y acento:\nVoz preferida:\nMeta (monetizar con…):\nTemas o cosas que NO quiero:' });
+    return [
+      h('div.hoja', {}, h('label.campo', {}, 'Perfil del canal (lo leen todos los agentes)', t), h('div', {}, h('button.boton.si', { onclick: accion(async () => { await api('POST', '/api/perfil', { texto: t.value }); avisar('Perfil guardado.'); }) }, 'Guardar perfil'))),
+      h('div.hoja', {}, h('h3', {}, 'Conexiones'),
+        h('p', {}, h('strong', {}, 'Claude: '), info.demo ? 'no se usa en modo demo.' : a.claude === 'clave' ? 'usa tu clave de API (.env).' : 'usa la sesión de Claude Code de este equipo.'),
+        h('p', {}, h('strong', {}, 'Upload-Post: '), a.red.conectado ? `conectado (plan ${a.red.plan || 'desconocido'}).` : info.demo ? 'desactivado en modo demo.' : a.red.error || `falta ${a.red.falta.join(' y ')} en el archivo .env. Después, reinicia la oficina.`),
+        h('p.tenue', {}, 'Las claves se escriben solo en el archivo .env de tu equipo, nunca aquí.')),
+      h('div', {}, h('button.boton', { onclick: accion(() => api('POST', '/api/abrir-carpeta', {})) }, 'Abrir carpeta de contenido'))];
+  });
+}
+function charla(filtro) {
+  const m = E.chat.filter(filtro);
+  return h('div.charla', {}, m.length ? m.map((x) => h(x.de === 'dueno' ? 'div.dueno' : 'div', {}, h('b', {}, x.de === 'dueno' ? 'Tú' : nombre(x.de)), x.texto)) : h('p.tenue', {}, 'Cuéntale a Clara de qué va tu canal, pídele ideas o un plan para la semana.'));
+}
+const verChat = () => abrir('chat', 'Chat de la oficina', '', () => charla(() => true), { vivo: () => E.chat.length });
+function verAgente(id) {
+  const a = equipo.find((x) => x.id === id);
+  for (const k of [...ventanas.keys()]) if (k.startsWith('agente')) cerrar(k);
+  sala.marcado = id;
+  abrir(`agente-${id}`, a.nombre, '', () => {
+    const s = E.agentes[id], i = h('input', { placeholder: `Pregúntale a ${a.nombre}…`, maxLength: 4000, 'aria-label': `Mensaje para ${a.nombre}` });
+    return [
+      h('div', { className: 'fila', style: 'flex-wrap:nowrap' }, retrato(id), h('div', {}, h('h3', {}, a.puesto), h('p.tenue', {}, a.resumen))),
+      h('p.hoja', {}, s.estado === 'libre' ? 'Libre, esperando encargo.' : s.con ? `${s.tarea}, con ${nombre(s.con)}.` : s.tarea),
+      h('div.hoja', {}, h('h3', {}, 'Lo que va haciendo'), s.registro.length ? h('ul.registro', {}, s.registro.map((r) => h('li', {}, r.texto))) : h('p.tenue', {}, 'Todavía nada hoy.')),
+      h('form', { className: 'fila', style: 'flex-wrap:nowrap', onsubmit: accion(async () => { const texto = i.value; await api('POST', '/api/chat', { para: id, texto }); i.value = ''; verChat(); }) }, i, h('button.boton.sol', {}, 'Enviar'))];
+  }, { vivo: () => JSON.stringify(E.agentes[id]) });
+}
+
+// ---------- Barra ----------
+const px = (d, c = '#ffd84a') => `<svg viewBox="0 0 12 12" aria-hidden="true"><path fill="${c}" d="${d}"/></svg>`;
+const BOTONES = [
+  ['Nueva idea', verNueva, px('M4 0h4v1h2v2h1v3h-1v1H9v2H3V7H2V6H1V3h1V1h2zM4 10h4v2H4z')],
+  ['Producciones', verProducciones, px('M0 1h12v2H0zM0 4h12v7H0zM5 5v5h1V9h1V8h1V7H7V6H6V5z', '#8fd6e0')],
+  ['Aprobar', () => verAprobar(), px('M9 1h2v2h-1v2H9v2H8v2H7v2H5V9H4V8H3V7H2V5h2v1h1v1h1V5h1V3h1V2h1z', '#5fe0a0')],
+  ['Cronograma', verCronograma, px('M2 0h2v1h4V0h2v1h2v11H0V1h2zM1 4v7h10V4zM2 5h2v2H2zM5 5h2v2H5zM8 8h2v2H8z', '#ff9a5c')],
+  ['Referencias', verReferencias, px('M0 1h5v1h7v9H0zM2 4v1h8V4zM2 6v1h6V6z', '#c5b6ff')],
+  ['Rendimiento', verRendimiento, px('M0 7h3v5H0zM4 4h3v8H4zM8 0h3v12H8z', '#ff7f97')],
+  ['Ajustes', verAjustes, px('M5 0h2v2h2V1h1v1h1v1h-1v2h2v2h-2v2h1v1h-1v1H9v-1H7v2H5v-2H3v1H2v-1H1V9h1V7H0V5h2V3H1V2h1V1h1v1h2zM5 5v2h2V5z', '#cfd5e2')],
+];
+for (const [n, fn, icono] of BOTONES) { const b = h('button', { type: 'button', onclick: accion(async () => fn()) }); b.innerHTML = icono; b.append(n); b.dataset.n = n; $('#botones').append(b); }
+$('#hablar').addEventListener('submit', accion(async () => { const i = $('#mensaje'), texto = i.value.trim(); if (!texto) return; await api('POST', '/api/chat', { para: 'lider', texto }); i.value = ''; verChat(); i.focus(); }));
+
+// ---------- Oficina ----------
+const dichos = [];
+let escala = 1;
+function medir() {
+  const s = $('#escena'), dpr = devicePixelRatio || 1, cabe = Math.min(s.clientWidth / W, s.clientHeight / H);
+  escala = innerWidth <= 820 ? Math.max(cabe, 0.8) : Math.max(0.6, cabe * dpr >= 1 ? Math.floor(cabe * dpr * 4) / 4 / dpr : cabe);
+  $('#sala').style.width = `${W * escala}px`; $('#sala').style.height = `${H * escala}px`;
+  if (innerWidth <= 820) s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2;
+}
+addEventListener('resize', medir);
+function dicho({ agente, texto, para }) {
+  const el = h('div.dicho', {}, h('b', {}, `${nombre(agente)}${para ? ` a ${nombre(para)}` : ''}: `), texto, h('i'));
+  $('#dichos').append(el);
+  dichos.push({ el, agente, hasta: performance.now() + 5500 + texto.length * 45, alto: el.offsetHeight, ancho: el.offsetWidth });
+  while (dichos.length > 5) dichos.shift().el.remove();
+}
+function colocar() {
+  const ahora = performance.now(), puestos = [];
+  for (const a of equipo) { const [x, y] = sala.posicion(a.id), et = etiquetas[a.id]; et.style.left = `${x * escala}px`; et.style.top = `${(y - (['trabajando', 'revisando'].includes(E.agentes[a.id].estado) || sala.gente[a.id].modo === 'aviso' ? 22 : 0)) * escala}px`; }
+  for (let i = dichos.length - 1; i >= 0; i--) {
+    const d = dichos[i];
+    if (d.hasta < ahora) { d.el.remove(); dichos.splice(i, 1); continue; }
+    const [px0, py] = sala.posicion(d.agente), s = $('#escena'), base = $('#sala').offsetLeft;
+    const cx = px0 * escala, x = Math.max(d.ancho / 2 + 6 - base, Math.min(s.clientWidth - base - d.ancho / 2 - 6, cx));
+    let y = py * escala - 44 - d.alto;
+    // Como en un chat de sala: los globos nuevos empujan hacia arriba a los anteriores.
+    for (const q of puestos) if (Math.abs(q.x - x) < (q.ancho + d.ancho) / 2 + 4 && y + d.alto > q.y - 6 && y < q.y + q.alto + 6) y = q.y - d.alto - 8;
+    puestos.push({ x, y, ancho: d.ancho, alto: d.alto });
+    d.el.style.left = `${x}px`; d.el.style.top = `${y}px`; d.el.lastChild.style.left = `${Math.max(8, Math.min(d.ancho - 20, cx - x + d.ancho / 2 - 6))}px`;
+  }
+  requestAnimationFrame(colocar);
+}
+const etiquetas = {};
+function pintarEstado() {
+  const n = pendientes().length, marcha = E.producciones.filter((p) => p.estado === 'en_curso').length, activos = Object.values(E.agentes).filter((a) => a.estado !== 'libre').length;
+  sala.actualizar(E.agentes, n);
+  $('#resumen').textContent = `${activos} de ${equipo.length} trabajando · ${marcha} en marcha · ${n} por aprobar`;
+  const b = $('[data-n=Aprobar]'); b.querySelector('.num')?.remove(); if (n) b.append(h('span.num', {}, String(n)));
+  document.title = `${n ? `(${n}) ` : ''}ManagerContentX · Oficina`;
+  refrescarVivas();
+}
+function conectar() {
+  const es = new EventSource('/api/eventos');
+  es.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.tipo === 'inicio') {
+      E = m.estado; info = m; equipo = m.equipo; PASOS = m.pasos; $('#cartel').classList.toggle('demo', m.demo);
+      if (!sala) {
+        sala = new Sala($('#lienzo')); medir();
+        for (const a of equipo) { etiquetas[a.id] = h('button', { type: 'button', onclick: () => verAgente(a.id), title: a.puesto }, a.nombre); $('#etiquetas').append(etiquetas[a.id]); }
+        const donde = (ev) => { const r = $('#lienzo').getBoundingClientRect(); return sala.tocar((ev.clientX - r.left) / escala, (ev.clientY - r.top) / escala); };
+        $('#lienzo').addEventListener('click', (ev) => { const id = donde(ev); if (id) verAgente(id); });
+        $('#lienzo').addEventListener('mousemove', (ev) => { ev.currentTarget.style.cursor = donde(ev) ? 'pointer' : 'default'; });
+        colocar();
+      }
+      pintarEstado();
+    } else if (m.tipo === 'estado') { E = m.estado; pintarEstado(); } else if (m.tipo === 'dicho') dicho(m);
+  };
+  es.onerror = () => { $('#resumen').textContent = 'Oficina cerrada. Reconectando…'; };
+}
+document.fonts.load('400 14px "Jersey 15"').finally(conectar);

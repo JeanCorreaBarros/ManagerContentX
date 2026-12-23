@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ManagerContentX · Oficina</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23ffd84a' d='M2 3h12v8H8l-3 3v-3H2z'/><path fill='%231a1426' d='M4 6h2v2H4zM7 6h2v2H7zM10 6h2v2h-2z'/></svg>">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<main id="escena"><div id="sala"><canvas id="lienzo" role="img" aria-label="Oficina con los agentes trabajando"></canvas><div id="etiquetas"></div><div id="dichos" aria-live="polite"></div></div></main>
+<header id="cartel"><strong>ManagerContentX</strong><span id="resumen">Conectando…</span></header>
+<div id="ventanas"></div>
+<footer id="barra">
+  <nav id="botones" aria-label="Secciones"></nav>
+  <form id="hablar"><label class="oculto" for="mensaje">Mensaje para Clara, la líder</label><input id="mensaje" maxlength="4000" autocomplete="off" placeholder="Habla con Clara, tu líder…"><button>Enviar</button></form>
+</footer>
+<div id="avisos" role="status"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "manager-content-x",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Oficina de agentes de Claude que crean y programan contenido para redes",
+  "scripts": {
+    "start": "node servidor/index.js",
+    "demo": "node servidor/index.js --demo",
+    "test": "node --test \"pruebas/*.test.js\""
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.357",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@fontsource/jersey-15": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "msedge-tts": "^2.1.1",
+    "puppeteer-core": "^26.3.0",
+    "zod": "^4.6.7"
+  }
+}

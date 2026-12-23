@@ -1,0 +1,10 @@
+node_modules/
+.env
+datos/
+demo/
+herramientas/
+*.log
+# Tu material se queda en tu equipo: el repositorio es publico.
+contenido/**
+!contenido/*/
+!contenido/*/.gitkeep
