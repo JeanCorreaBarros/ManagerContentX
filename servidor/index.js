@@ -98,6 +98,7 @@ const acciones = {
   'POST /api/historias/:id/decidir': (id, b) => historias.decidir(pedirHistoria(id), b.clave),
   'POST /api/historias/:id/contar': (id, b) => historias.contarYa(pedirHistoria(id), b.texto),
   'POST /api/reels': (_, b) => ({ id: reels.descargar(b).id }),
+  'POST /api/reels/:id/subir': async (id, b) => { const r = pedirReel(id); return { id: (await prod.crearDeReel(r, path.join(reels.dirReel(r), 'final.mp4'), b)).id }; },
   'POST /api/reels/:id/borrar': (id) => reels.borrar(pedirReel(id)),
   'POST /api/reunion': () => oficina.reunion(),
   'POST /api/chat': (_, b) => { if (!String(b.texto || '').trim()) throw new Error('Escribe un mensaje.'); oficina.hablar(b.para, b.texto); },

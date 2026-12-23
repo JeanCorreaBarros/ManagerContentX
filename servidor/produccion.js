@@ -47,6 +47,26 @@ export function crear({ idea, formato = 'corto', duracion, redes, referencias = 
   if (empezar) iniciar(p); else cambio();
   return p;
 }
+/** Reel ya hecho: solo falta que Gael escriba los textos. Despues espera en Aprobar como cualquier otro video. */
+export async function crearDeReel(r, video, { redes, nota, permiso }) {
+  if (r.estado !== 'listo') throw new Error('Ese Reel todavía no está listo.');
+  if (estado.producciones.some((p) => p.reel?.id === r.id && p.estado !== 'descartada')) throw new Error('Gael ya tiene este Reel. Míralo en Producciones.');
+  if (r.credito && permiso !== true) throw new Error(`Confirma que tienes permiso de @${r.autor} para publicarlo en tus cuentas.`);
+  redes = (redes || []).filter((x) => REDES.includes(x));
+  if (!redes.length) throw new Error('Elige al menos una red.');
+  const p = crear({ idea: `Reel ${r.credito ? `de @${r.autor}` : 'propio'} ${r.id.slice(-4)}`, redes, empezar: false }), d = dirDe(p);
+  Object.assign(p, { reel: { id: r.id, autor: r.credito ? r.autor : '' }, idea: String(nota || '').trim().slice(0, 1000) || p.titulo, duracion: r.duracion, duracionReal: r.duracion });
+  for (const k in p.pasos) p.pasos[k] = k === 'publicacion' ? 'pendiente' : 'hecho';
+  try {
+    fs.copyFileSync(video, path.join(d, 'video.mp4'));
+    await fotogramas(path.join(d, 'video.mp4'), path.join(d, 'animacion', 'fotogramas'), 8);
+    const imagenes = fs.readdirSync(path.join(d, 'animacion', 'fotogramas')).filter((f) => /\.jpg$/.test(f)).sort();
+    fs.copyFileSync(path.join(d, 'animacion', 'fotogramas', imagenes[1] || imagenes[0]), path.join(d, 'miniatura', 'miniatura.jpg'));
+  } catch (e) { p.estado = 'descartada'; cambio(); throw e; }
+  iniciar(p);
+  return p;
+}
+const encargoReel = (p) => `Este video ya está hecho y no se toca: solo escribes sus textos. Mira las 8 imágenes de animacion/fotogramas/ (van en orden) y los subtítulos que se lean en ellas.${p.idea !== p.titulo ? ` El dueño cuenta: """${p.idea}"""` : ''} Lee limites-por-red.md de las guías. No inventes lo que no se ve.${p.reel.autor ? ` El video es de @${p.reel.autor}, con su permiso: cada descripción termina con «Video de @${p.reel.autor}» y no da a entender que lo hizo este canal.` : ''}`;
 export function iniciar(p) {
   if (!['propuesta', 'pausada'].includes(p.estado)) throw new Error('Esta producción no se puede iniciar ahora.');
   // Si ya paso el visto bueno, no hay nada que rehacer: vuelve a esperar al dueño.
@@ -169,8 +189,8 @@ const hacer = {
   publicacion: (p, s) => {
     const ocupadas = estado.producciones.filter((x) => x.id !== p.id && x.calendario).flatMap((x) => Object.entries(x.calendario).map(([r, f]) => `${r} ${f}`));
     return encargo(p, 'publicacion', s, { tarea: 'Prepara textos y fechas',
-      prompt: `Lee brief.md, guion.json y limites-por-red.md de las guías. Ahora es ${ahoraEn(ZONA)} (${ZONA}). Fechas ya ocupadas: ${ocupadas.join('; ') || 'ninguna'}.\nEscribe publicacion.json: {"motivo": "por qué estas fechas", "redes": {${p.redes.map((r) => `"${r}": {"titulo": "...", "descripcion": "...", "hashtags": ["sin almohadilla"], "fecha": "AAAA-MM-DDTHH:mm"}`).join(', ')}}}\nTítulos de hasta 90 caracteres, de 3 a 5 hashtags, descripción propia para cada red sin hashtags dentro. Fechas en hora local, a partir de mañana.${series.fechaDe(p) ? ` Este video ya tiene fecha asignada en su serie: usa ${series.fechaDe(p)} en todas las redes.` : ''}`,
-      validar: () => json(p, 'publicacion.json', (x) => { for (const r of p.redes) { const m = revisarRed(r, x.redes?.[r]); if (m) return m; } const mal = historias.revisar(p, 'publicacion', x); if (mal) return mal; p.calendario = Object.fromEntries(p.redes.map((r) => [r, x.redes[r].fecha])); return ''; }) });
+      prompt: `${p.reel ? encargoReel(p) : 'Lee brief.md, guion.json y limites-por-red.md de las guías.'} Ahora es ${ahoraEn(ZONA)} (${ZONA}). Fechas ya ocupadas: ${ocupadas.join('; ') || 'ninguna'}.\nEscribe publicacion.json: {"motivo": "por qué estas fechas", "redes": {${p.redes.map((r) => `"${r}": {"titulo": "...", "descripcion": "...", "hashtags": ["sin almohadilla"], "fecha": "AAAA-MM-DDTHH:mm"}`).join(', ')}}}\nTítulos de hasta 90 caracteres, de 3 a 5 hashtags, descripción propia para cada red sin hashtags dentro. Fechas en hora local, a partir de mañana.${series.fechaDe(p) ? ` Este video ya tiene fecha asignada en su serie: usa ${series.fechaDe(p)} en todas las redes.` : ''}`,
+      validar: () => json(p, 'publicacion.json', (x) => { for (const r of p.redes) { const m = revisarRed(r, x.redes?.[r]); if (m) return m; if (p.reel?.autor && !x.redes[r].descripcion.toLowerCase().includes(`@${p.reel.autor}`)) return `${r}: falta «Video de @${p.reel.autor}» en la descripción`; } const mal = historias.revisar(p, 'publicacion', x); if (mal) return mal; p.calendario = Object.fromEntries(p.redes.map((r) => [r, x.redes[r].fecha])); return ''; }) });
   },
   miniatura: (p, s) => {
     const [an, al] = p.formato === 'corto' ? TAMANOS.corto : [1280, 720];
@@ -222,6 +242,10 @@ export async function pedirCambios(p, texto) {
   if (!['esperando_aprobacion', 'lista'].includes(p.estado)) throw new Error('Ahora no se pueden pedir cambios.');
   if (Object.keys(p.envios).length) throw new Error('Ya se envió a alguna red.');
   if (!String(texto || '').trim()) throw new Error('Escribe qué quieres cambiar.');
+  if (p.reel) { // el video no cambia: Gael ajusta los textos
+    p.notas = [...(p.notas || []), texto]; p.instrucciones.publicacion = String(texto).slice(0, 2000); p.pasos.publicacion = 'pendiente'; p.estado = 'pausada';
+    return iniciar(p);
+  }
   p.estado = 'en_curso'; p.notas = [...(p.notas || []), texto]; cambio();
   try {
     const r = await trabajar('lider', { tarea: 'Reparte tus cambios', prod: p, cwd: dirDe(p), paso: 'cambios', nota: texto,
@@ -261,6 +285,7 @@ export async function aprobar(p, redes) {
   if (!elegidas.length) throw new Error('Elige al menos una red.');
   for (const r of elegidas) {
     const mal = revisarRed(r, redes[r]); if (mal) throw new Error(mal);
+    if (p.reel?.autor && !redes[r].descripcion.toLowerCase().includes(`@${p.reel.autor}`)) throw new Error(`${r}: deja «Video de @${p.reel.autor}» en la descripción.`);
     if (redes[r].fecha && aUtc(redes[r].fecha, ZONA) < Date.now() + 15 * 60000) throw new Error(`${r}: elige una fecha al menos 15 minutos después de ahora o marca «Publicar ya».`);
   }
   if (publicar.conectado()) {

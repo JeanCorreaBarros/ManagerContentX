@@ -37,7 +37,7 @@ export async function simular(id, { paso, cwd, prod, senal, con, charla, cuenta,
       await medios.dibujarImagen(path.join(cwd, 'diseno/hoja.html'), path.join(cwd, 'diseno/hoja.jpg'), [1200, 1200]); break;
     case 'publicacion': { decir(id, 'Busco un hueco libre en el calendario.'); await espera(2000, senal);
       const fecha = `${ahoraEn(ZONA, Date.now() + 864e5).slice(0, 10)}T19:00`;
-      g('publicacion.json', { motivo: 'Demo', redes: Object.fromEntries(prod.redes.map((r) => [r, { titulo: 'El corazón que se apaga', descripcion: `Un pulpo tiene tres corazones, y nadar le cuesta uno.${prod.historia ? ' Comenta A, B, C o D.' : ''}`, hashtags: ['curiosidades', 'pulpo', 'animales'], fecha }])) }); break; }
+      g('publicacion.json', { motivo: 'Demo', redes: Object.fromEntries(prod.redes.map((r) => [r, { titulo: 'El corazón que se apaga', descripcion: `Un pulpo tiene tres corazones, y nadar le cuesta uno.${prod.historia ? ' Comenta A, B, C o D.' : ''}${prod.reel?.autor ? ` Video de @${prod.reel.autor}` : ''}`, hashtags: ['curiosidades', 'pulpo', 'animales'], fecha }])) }); break; }
     case 'miniatura': { decir(id, 'Dos palabras, bien grandes.'); await espera(2000, senal);
       const t = prod.formato === 'corto' ? tam : [1280, 720], [x, y] = t;
       g('miniatura/miniatura.html', pagina(t, `<svg width="${x}" height="${y}"><rect width="100%" height="100%" fill="#ffd84a"/><g transform="translate(${x / 2} ${y * 0.6}) scale(${y / 1000})">${PULPO}</g><text x="50%" y="${y * 0.3}" text-anchor="middle" font-family="Arial Black" font-weight="900" font-size="${x * 0.15}" fill="#231a4d">SE APAGA</text></svg>`));

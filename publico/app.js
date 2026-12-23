@@ -231,10 +231,25 @@ function verReels() {
       r.estado === 'listo' && h('video', { src: `/contenido/08-reels/${r.id}/final.mp4`, controls: true, preload: 'metadata', style: 'max-height:320px;max-width:100%' }),
       r.estado === 'listo' && h('p.tenue', {}, `${r.marca} · ${r.duracion} s`),
       r.estado === 'listo' && r.credito && h('p', {}, h('strong', {}, 'Para la descripción: '), r.credito.replace('Video: ', 'Video de ')),
-      r.estado !== 'trabajando' && h('div.fila', {}, r.estado === 'listo' && h('a.boton.sol', { href: `/contenido/08-reels/${r.id}/final.mp4`, download: `${r.autor || 'video'}-${r.id}.mp4` }, 'Guardar video'),
+      r.estado !== 'trabajando' && h('div.fila', {}, r.estado === 'listo' && !E.producciones.some((p) => p.reel?.id === r.id && p.estado !== 'descartada') && h('button.boton.si', { onclick: () => subirReel(r) }, 'Subir a mis cuentas'), r.estado === 'listo' && h('a.boton.sol', { href: `/contenido/08-reels/${r.id}/final.mp4`, download: `${r.autor || 'video'}-${r.id}.mp4` }, 'Guardar video'),
         r.estado === 'listo' && h('button.boton', { onclick: accion(() => api('POST', '/api/abrir-carpeta', { reel: r.id })) }, 'Abrir carpeta'),
         h('button.boton', { onclick: accion(async () => { if (confirm('¿Borrar este video de tu equipo?')) await api('POST', `/api/reels/${r.id}/borrar`, {}); }) }, 'Borrar'))))];
-  }, { vivo: () => JSON.stringify(E.reels) });
+  }, { vivo: () => JSON.stringify([E.reels, E.producciones.map((p) => p.reel && [p.reel.id, p.estado])]) });
+}
+function subirReel(r) {
+  abrir('subir-reel', 'Subir este Reel', '', () => {
+    const f = h('form', { className: 'cuerpo', style: 'padding:0', onsubmit: accion(async () => {
+      const d = new FormData(f);
+      await api('POST', `/api/reels/${r.id}/subir`, { redes: d.getAll('red'), nota: d.get('nota'), permiso: d.get('permiso') === 'on' });
+      cerrar('subir-reel'); avisar('Gael escribe los textos. Lo tendrás en Aprobar.');
+    }) },
+      casillas('¿En qué redes?', 'red', Object.entries(RED), ['tiktok', 'instagram']),
+      h('label.campo', {}, '¿De qué trata? (opcional)', h('textarea', { name: 'nota', rows: 3, maxLength: 1000 })),
+      r.credito && h('label.marca', {}, h('input', { type: 'checkbox', name: 'permiso', required: true }), `Tengo permiso de @${r.autor} para publicarlo en mis cuentas`),
+      h('p.tenue', {}, `Gael prepara título, descripción, hashtags y fecha. Se sube cuando tú lo apruebes.${r.credito ? ` La descripción dirá «${r.credito.replace('Video: ', 'Video de ')}».` : ''}`),
+      h('div', {}, h('button.boton.si', {}, 'Encargar a Gael')));
+    return f;
+  });
 }
 async function verRendimiento() {
   const d = await api('GET', '/api/aprendizajes');
