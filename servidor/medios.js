@@ -232,7 +232,7 @@ export async function montarVideo(dir, formato, { musica, avance = () => {}, sen
     const sale = path.join(dir, 'video.mp4');
     const voz = path.join(dir, 'voz', 'narracion.mp3');
     const args = ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'l.txt'), '-i', voz];
-    if (musica) args.push('-stream_loop', '-1', '-i', musica, '-filter_complex', '[2:a]volume=0.10[m];[1:a][m]amix=inputs=2:duration=first:normalize=0[a]', '-map', '0:v', '-map', '[a]');
+    if (musica) args.push('-stream_loop', '-1', '-i', musica, '-filter_complex', '[2:a]volume=0.18[m];[1:a][m]amix=inputs=2:duration=first:normalize=0[a]', '-map', '0:v', '-map', '[a]');
     else args.push('-map', '0:v', '-map', '1:a');
     args.push('-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(datos.duracion), '-movflags', '+faststart', sale);
     await ejecutar('ffmpeg', args);

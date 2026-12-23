@@ -1,7 +1,7 @@
 // Historias por partes: el publico vota en los comentarios y la opcion ganadora decide la siguiente parte.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEMO, REDES } from './config.js';
+import { DEMO, REDES, carpeta } from './config.js';
 import { estado, buscar, cambio, chat, decir, anotar } from './estado.js';
 import { trabajar } from './motor.js';
 import { crear, dirDe } from './produccion.js';
@@ -25,9 +25,11 @@ export function crearHistoria(b) {
   nuevaParte(h);
   return h;
 }
+/** Las historias llevan de fondo la primera pista de 00-musica, si hay alguna. */
+const fondo = () => fs.readdirSync(carpeta('musica')).filter((f) => /\.(mp3|m4a|wav|ogg)$/i.test(f)).sort()[0] || '';
 function nuevaParte(h, n = h.partes.length + 1) {
   const v = h.partes[n - 2]?.votacion, gano = v && v.opciones.find((o) => o.clave === v.ganadora);
-  const p = crear({ idea: `${h.nombre}, parte ${n}. ${gano ? `El público eligió: ${gano.texto}. ` : ''}${n === 1 ? h.premisa : ''}`, formato: 'corto', duracion: h.duracion, redes: h.redes, estilo: h.estilo, historia: { id: h.id, n } });
+  const p = crear({ idea: `${h.nombre}, parte ${n}. ${gano ? `El público eligió: ${gano.texto}. ` : ''}${n === 1 ? h.premisa : ''}`, formato: 'corto', duracion: h.duracion, redes: h.redes, estilo: h.estilo, musica: fondo(), historia: { id: h.id, n } });
   p.titulo = `${h.nombre} · Parte ${n}`;
   h.partes[n - 1] = { n, produccion: p.id, votacion: null };
   cambio();
