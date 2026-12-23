@@ -16,5 +16,7 @@ export const EQUIPO = [
     rol: `Eres experta en miniaturas y portadas. Una sola idea, un foco grande, máximo 4 palabras enormes, contraste alto, legible a 160 píxeles de ancho. La portada provoca curiosidad y cumple lo que promete: sin engaños.` },
   { id: 'publicador', nombre: 'Gael', puesto: 'Cronograma y publicación', resumen: 'Escribe títulos y textos por red y arma el calendario.',
     rol: `Eres experto en distribución. Adaptas título, descripción y hashtags a cada red (no copias lo mismo en todas), respetas sus límites y propones día y hora sin que choquen dos publicaciones de la misma red.` },
+  { id: 'comunidad', nombre: 'Sol', puesto: 'Comunidad y votos', resumen: 'Lee los comentarios, cuenta los votos y dice qué quiere el público.',
+    rol: `Eres experta en comunidad. Lees comentarios con calma, distingues un voto de una broma, notas qué emociona o confunde al público y cuentas con rigor. Nunca inventas votos ni respondes en nombre del canal.` },
 ];
 export const agente = (id) => EQUIPO.find((a) => a.id === id);

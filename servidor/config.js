@@ -25,7 +25,7 @@ export const UPLOAD_POST = {
 export const REDES = ['youtube', 'instagram', 'tiktok', 'facebook'];
 export const CARPETAS = {
   musica: '00-musica', referencias: '01-referencias', producciones: '02-producciones',
-  personajes: '03-personajes', cronograma: '04-cronograma', aprendizajes: '05-aprendizajes', listos: '06-listos',
+  personajes: '03-personajes', cronograma: '04-cronograma', aprendizajes: '05-aprendizajes', listos: '06-listos', cuentas: '07-cuentas',
 };
 export const carpeta = (n, ...r) => path.join(CONTENIDO, CARPETAS[n], ...r);
 for (const n in CARPETAS) fs.mkdirSync(carpeta(n), { recursive: true });

@@ -90,3 +90,17 @@ summary{cursor:pointer;font:400 18px var(--pixel)}
  .aprobar{grid-template-columns:1fr}video{max-height:46vh}.dia{grid-template-columns:52px 1fr}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.grupo{border:0;padding:0;min-width:0}
+.grupo legend{font-weight:700;font-size:12.5px;padding:0}
+.plan{list-style:none;padding:0;display:grid}
+.plan li{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;border-top:1px solid #e3e9ec;padding:7px 0}
+.plan strong{font:400 20px/1 var(--pixel);color:var(--mar)}
+.voto{display:grid;grid-template-columns:1fr auto;gap:3px 10px}
+.voto .barra{grid-column:1/-1;height:12px;background:#dbe3e7;border:1px solid #8b9aa2;border-radius:3px;overflow:hidden}
+.voto .barra i{display:block;height:100%;background:var(--mar)}
+.tabla{width:100%;border-collapse:collapse;background:#fff;font-size:13px}
+.tabla th,.tabla td{text-align:left;padding:6px 9px;border-bottom:1px solid #e3e9ec;vertical-align:top;white-space:nowrap}
+.tabla td:first-child{white-space:normal;min-width:220px}
+a{color:var(--mar)}
+#botones{overflow-x:auto;scrollbar-width:thin;min-width:0}
+#hablar{min-width:260px}

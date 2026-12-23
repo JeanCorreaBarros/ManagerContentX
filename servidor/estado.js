@@ -9,13 +9,13 @@ export const bus = new EventEmitter();
 bus.setMaxListeners(100);
 const archivo = path.join(DATOS, 'estado.json');
 
-let guardado = { producciones: [], chat: [], referencias: [] };
+let guardado = {};
 if (fs.existsSync(archivo)) {
   try { guardado = JSON.parse(fs.readFileSync(archivo, 'utf8')); }
   catch { fs.copyFileSync(archivo, `${archivo}.danado-${Date.now()}`); }
 }
 export const estado = {
-  ...guardado,
+  producciones: [], chat: [], referencias: [], cuentas: [], series: [], historias: [], ...guardado,
   agentes: Object.fromEntries(EQUIPO.map((a) => [a.id, { estado: 'libre', tarea: '', con: null, produccion: null, registro: [] }])),
 };
 // Si el programa se cerro a mitad de un trabajo, se puede reanudar desde el ultimo paso terminado.
@@ -29,6 +29,11 @@ for (const p of estado.producciones) {
   for (const k in p.pasos) if (p.pasos[k] === 'en_curso') p.pasos[k] = 'pendiente';
 }
 
+for (const c of estado.cuentas) if (c.fase) { delete c.fase; c.error = 'El programa se cerró mientras se estudiaba. Pulsa Actualizar.'; }
+for (const s of estado.series) if (s.estado === 'planeando') { s.estado = s.items.length ? 'pausada' : 'error'; s.error = 'El programa se cerró mientras se planeaba.'; }
+for (const h of estado.historias) for (const x of h.partes) if (x.votacion?.estado === 'contando') x.votacion.estado = 'abierta';
+for (const r of estado.referencias) delete r.estudiando;
+
 let pendiente = null;
 export function cambio() {
   if (pendiente) return;
@@ -39,9 +44,9 @@ export function cambio() {
   }, 80);
 }
 export function guardar() {
-  const { producciones, chat, referencias } = estado;
+  const { producciones, chat, referencias, cuentas, series, historias } = estado;
   const tmp = `${archivo}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ producciones, chat: chat.slice(-200), referencias }, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify({ producciones, chat: chat.slice(-200), referencias, cuentas, series, historias }, null, 2));
   fs.renameSync(tmp, archivo);
 }
 export function decir(agente, texto, para = null) {

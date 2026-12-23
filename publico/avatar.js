@@ -9,6 +9,7 @@ export const ASPECTO = {
   animador:   { piel: '#e2a578', pelo: '#6b4326', corte: 'rebelde', ropa: '#3b7dd8', ropa2: '#2a5ba3', pierna: '#3a3a42', extra: 'capucha' },
   miniaturas: { piel: '#a96f49', pelo: '#ec6fa8', corte: 'corto', ropa: '#26262e', ropa2: '#15151b', pierna: '#c2453b', extra: 'camara' },
   publicador: { piel: '#f6cda6', pelo: '#e3b65a', corte: 'corto', ropa: '#ec7a34', ropa2: '#bd5b20', pierna: '#4a5a3a', extra: 'gorra' },
+  comunidad:  { piel: '#d99a6c', pelo: '#4a2a5e', corte: 'mono', ropa: '#23a7a0', ropa2: '#187a75', pierna: '#5b3a52', extra: 'movil' },
 };
 export const ANCHO = 44, ALTO = 78, PIE = 72;
 
@@ -36,6 +37,7 @@ function pintar(a, vista, pose, f) {
     if (a.extra === 'capucha') { r(18, 31 + b, 11, 3, a.ropa2); r(22, 34 + b, 1, 5, '#fff'); r(26, 34 + b, 1, 5, '#fff'); }
     if (a.extra === 'camara') { r(20, 41 + b, 9, 6, '#d8dbe2'); r(23, 42 + b, 4, 4, '#4bb4e6'); r(18, 33 + b, 1, 8, '#d8dbe2'); r(28, 33 + b, 1, 8, '#d8dbe2'); }
     if (a.extra === 'boina') { r(17, 43 + b, 3, 2, '#d9344f'); r(23, 46 + b, 3, 2, '#3b7dd8'); r(26, 40 + b, 2, 2, '#f2b632'); }
+    if (a.extra === 'movil') { r(17, 36 + b, 5, 4, '#ff7f97'); r(18, 40 + b, 3, 1, '#ff7f97'); r(19, 41 + b, 1, 1, '#ff7f97'); }
     if (a.extra === 'gafas') { r(23, 33 + b, 2, 12, '#f2b632'); }
   } else if (a.extra === 'capucha') r(16, 31 + b, 12, 7, a.ropa2);
   // brazos

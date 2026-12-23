@@ -59,7 +59,7 @@ const imagen = (b) => ({ type: 'image', data: b.toString('base64'), mimeType: 'i
 
 function herramientas(id, { cwd, prod, extra = [] }) {
   const t = [tool('decir', 'Di en voz alta en la oficina una frase corta (máx. 140 caracteres) sobre lo que haces o para un compañero. Úsala 1 o 2 veces por encargo.',
-    { texto: z.string(), para: z.enum(['lider', 'analista', 'guionista', 'voz', 'disenador', 'animador', 'miniaturas', 'publicador']).optional() },
+    { texto: z.string(), para: z.enum(['lider', 'analista', 'guionista', 'voz', 'disenador', 'animador', 'miniaturas', 'publicador', 'comunidad']).optional() },
     async (a) => { decir(id, a.texto, a.para); return texto('ok'); })];
   if (id === 'voz') t.push(
     tool('listar_voces', 'Voces disponibles para un idioma (es, es-MX, en…).', { idioma: z.string().default('es') }, seguro(async (a) => texto(await medios.listarVoces(a.idioma)))),

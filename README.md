@@ -25,10 +25,26 @@ Necesita Node.js 21 o superior, ffmpeg y Chrome o Edge. No subas `.env` a ningú
 | Tito | Animación y montaje | Vera |
 | Iris | Miniaturas | Maia |
 | Gael | Textos por red y cronograma | Clara, al final |
+| Sol | Lee los comentarios y cuenta los votos de las historias | Tú, si hay empate o dudas |
 
 Voz, diseño y textos se hacen a la vez. Puedes tener varios videos en marcha.
 
 **Nada se publica sin ti.** Los agentes no tienen ninguna herramienta para publicar; el envío solo ocurre al pulsar Aprobar.
+
+## Leer cuentas
+
+En **Cuentas**, pega el enlace de un perfil. Nico lee la lista de videos (hasta 3000) con vistas, likes y fechas, mira las portadas, lee lo que se dice en los más vistos cuando hay subtítulos y escribe un informe.
+
+- **TikTok y YouTube:** usan [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases). Descarga `yt-dlp.exe` y ponlo en `herramientas/`. No se descargan los videos ajenos. TikTok limita las lecturas: una cuenta grande tarda varios minutos y puede quedar incompleta; la oficina te avisa.
+- **Instagram:** necesita Upload-Post conectado a tu Instagram profesional, y que la otra cuenta también sea profesional. Si no, sube capturas o videos en Referencias.
+
+## Series e historias por partes
+
+**Serie:** elige una cuenta, cuántos videos (por ejemplo, 10), por dónde empezar, días y horas. Clara propone un plan que puedes editar. El primer video es el piloto: al aprobarlo, el equipo sigue con los demás, con dos como mucho esperando tu revisión. Son versiones propias, no copias.
+
+**Historia por partes:** cada video termina con 2 a 4 opciones y pide comentar la letra. Al publicarse, Sol revisa los comentarios cada media hora. Cuando cierra la votación (24 h si no lo cambias), cuenta un voto por persona en cada red y el equipo prepara la parte siguiente con la opción ganadora. Tú la apruebas antes de publicarla. Si hay empate, no hay votos o alguna red falla, decides tú. También puedes pegar los comentarios a mano.
+
+Para leer comentarios, conecta tus redes en Upload-Post con ese permiso. En TikTok y YouTube puede que tengas que volver a conectar la cuenta.
 
 ## Dónde queda todo (`contenido/`)
 
@@ -39,13 +55,14 @@ Voz, diseño y textos se hacen a la vez. Puedes tener varios videos en marcha.
 - `04-cronograma`: calendario por red
 - `05-aprendizajes`: qué funciona y qué no
 - `06-listos/<red>`: video, portada y texto aprobados
+- `07-cuentas/<cuenta>`: lista de videos, portadas, transcripciones e informe
 
 ## Límites
 
-- La animación es vectorial (dibujos, personajes, gráficos). No genera video realista.
+- La animación se hace por código: 2D ilustrada o 3D con Three.js. No genera video realista. El 3D tarda más en montarse.
 - La voz usa el servicio de Microsoft Edge mediante una librería no oficial: envía allí el texto del guion y puede cambiar. Revisa sus condiciones antes de monetizar.
-- Instagram, TikTok y Facebook suelen bloquear a los agentes. Sube capturas o videos como referencia. De los videos se analizan imágenes, no el audio.
-- La oficina debe estar abierta para trabajar. Lo ya programado en Upload-Post sale aunque la cierres.
+- En Referencias, Instagram, TikTok y Facebook suelen bloquear los enlaces: sube capturas o videos. De los videos se analizan imágenes, no el audio.
+- La oficina debe estar abierta para trabajar. Lo ya programado en Upload-Post sale aunque la cierres, pero los votos solo se cuentan con la oficina abierta.
 - YouTube no monetiza contenido repetitivo o producido en serie. Aporta ideas propias.
 
 ## Créditos

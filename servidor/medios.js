@@ -8,7 +8,8 @@ import { once } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import puppeteer from 'puppeteer-core';
-import { CONTENIDO, dentroDe } from './config.js';
+import { build } from 'esbuild';
+import { CONTENIDO, RAIZ, dentroDe } from './config.js';
 
 export const TAMANOS = { corto: [1080, 1920], largo: [1920, 1080] };
 
@@ -99,12 +100,17 @@ const NAVEGADORES = [process.env.NAVEGADOR,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 
+let tres;
+/** Three.js en un solo script, para que las paginas sin red puedan hacer 3D. */
+const tresD = () => (tres ??= build({ stdin: { contents: "export * from 'three'", resolveDir: RAIZ }, bundle: true, format: 'iife', globalName: 'THREE', minify: true, write: false }).then((r) => `${r.outputFiles[0].text};window.THREE=THREE;`));
+const usa3D = async (html) => { const t = await fsp.readFile(html, 'utf8'); return /\bTHREE\b|modelos\.js/.test(t); };
+
 async function conPagina(html, [ancho, alto], datos, fn) {
   const exe = NAVEGADORES.find((r) => r && fs.existsSync(r));
   if (!exe) throw new Error('Necesito Chrome o Edge instalado para dibujar el video.');
   const nav = await puppeteer.launch({ executablePath: exe, headless: true,
     // Sin red: lo que escriben los agentes no puede llamar a ningun sitio.
-    args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--hide-scrollbars', '--mute-audio', '--force-color-profile=srgb'] });
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--hide-scrollbars', '--mute-audio', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--force-color-profile=srgb'] });
   try {
     const pag = await nav.newPage();
     const errores = [];
@@ -118,6 +124,7 @@ async function conPagina(html, [ancho, alto], datos, fn) {
       if (bien) r.continue(); else { errores.push(`Recurso bloqueado: ${u.slice(0, 120)}`); r.abort(); }
     });
     await pag.evaluateOnNewDocument((d) => { window.DATOS = d; }, datos);
+    if (await usa3D(html)) await pag.evaluateOnNewDocument(await tresD());
     await pag.goto(pathToFileURL(html).href, { waitUntil: 'load', timeout: 30000 });
     await pag.evaluate(() => document.fonts.ready.then(() => true));
     return await fn(pag, errores);

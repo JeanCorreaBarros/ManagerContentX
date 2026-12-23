@@ -46,3 +46,38 @@ test('lee palabras con llaves y comillas dentro', () => {
   const o = (t) => JSON.stringify({ Metadata: [{ Type: 'WordBoundary', Data: { Offset: 1e7, Duration: 5e6, text: { Text: t } } }] });
   assert.deepEqual(leerPalabras(o('a}"{') + o('b')).map((p) => [p.texto, p.inicio, p.fin]), [['a}"{', 1, 1.5], ['b', 1, 1.5]]);
 });
+
+const { interpretar, limpiarSubtitulos } = await import('../servidor/cuentas.js');
+const { elegir, huecos, siguiente, recolocar } = await import('../servidor/series.js');
+const { votoDe, contar } = await import('../servidor/historias.js');
+const { estado } = await import('../servidor/estado.js');
+test('reconoce perfiles y rechaza lo demás', () => {
+  assert.equal(interpretar('https://www.instagram.com/paralisisaldormir?hvrq=abc').usuario, 'paralisisaldormir');
+  assert.equal(interpretar('tiktok.com/@natgeo').url, 'https://www.tiktok.com/@natgeo');
+  assert.equal(interpretar('https://www.youtube.com/@kurzgesagt/shorts').url, 'https://www.youtube.com/@kurzgesagt');
+  for (const x of ['https://www.instagram.com/reel/abc/', 'https://malo.com/@x', 'https://www.tiktok.com/@a;calc', 'https://www.youtube.com/watch?v=1', '--exec calc']) assert.throws(() => interpretar(x), undefined, x);
+});
+test('subtítulos a texto limpio', () => assert.equal(limpiarSubtitulos('WEBVTT\nKind: captions\n\n1\n00:00.000 --> 00:01.000\nHola <c>mundo</c>\n\n00:01.000 --> 00:02.000\nHola mundo\nadiós'), 'Hola mundo adiós'));
+test('elige videos en orden y sin repetir', () => {
+  const v = [['c', 30, 5], ['b', 20, 90], ['a', 25, 10], ['largo', 900, 999]].map(([id, duracion, vistas], i) => ({ id, duracion, vistas, likes: null, tipo: 'corto', fecha: `2026-01-0${4 - i}T10:00` }));
+  const ids = (orden, usados) => elegir(v, { orden, formato: 'corto', cantidad: 2 }, usados).map((x) => x.id);
+  assert.deepEqual(ids('antiguos'), ['a', 'b']); assert.deepEqual(ids('mejores'), ['b', 'a']); assert.deepEqual(ids('recientes', new Set(['c'])), ['b', 'a']);
+});
+test('el calendario respeta días, horas y huecos ocupados', () => assert.deepEqual(huecos({ inicio: '2030-01-07', dias: [1, 3], horas: ['19:00', '12:00'] }, 3, new Set(['2030-01-07T19:00'])), ['2030-01-07T12:00', '2030-01-09T12:00', '2030-01-09T19:00']));
+test('la serie espera al piloto y luego deja como mucho 2 por revisar', () => {
+  const s = { id: 's', inicio: '2030-01-07', dias: [1], horas: ['19:00'], items: [1, 2, 3, 4].map((n) => ({ n, produccion: null })) }, pon = (n, e, calendario) => { estado.producciones.push({ id: `t${n}`, estado: e, envios: {}, pasos: {}, calendario }); s.items[n - 1].produccion = `t${n}`; };
+  assert.equal(siguiente(s).n, 1); pon(1, 'en_curso'); assert.equal(siguiente(s), null);
+  estado.producciones.at(-1).estado = 'esperando_aprobacion'; assert.equal(siguiente(s), null);
+  Object.assign(estado.producciones.at(-1), { estado: 'lista', calendario: { tiktok: '2030-01-14T19:00' } }); assert.equal(siguiente(s).n, 2);
+  pon(2, 'esperando_aprobacion'); assert.equal(siguiente(s).n, 3); pon(3, 'esperando_aprobacion'); assert.equal(siguiente(s), null);
+  recolocar(s); assert.deepEqual(s.items.map((i) => i.fecha.slice(0, 10)), ['2030-01-14', '2030-01-07', '2030-01-21', '2030-01-28']);
+});
+test('votos: claros, dudosos y una persona una vez', () => {
+  const op = [['A', 'Abrir la puerta'], ['B', 'Huir'], ['C', 'Gritar']].map(([clave, texto]) => ({ clave, texto }));
+  for (const [t, v] of [['A', 'A'], ['b!!', 'B'], ['Opción C porfa', 'C'], ['voto por la B', 'B'], ['2', 'B'], ['huir', 'B'], ['a mí me gusta', null], ['A mi hermano le pasó', null], ['no a la opción A', null], ['opción A u opción B', null], ['D', null], ['jajaja', null]]) assert.equal(votoDe(t, op), v, t);
+  const c = (usuario, texto, t, red = 'tiktok') => ({ red, usuario, texto, t });
+  const r = contar([c('ana', 'A', '2'), c('ana', 'B', '1'), c('luis', 'C', '1'), c('eva', 'A', '1'), c('eva', 'A', '1', 'youtube'), c('x', 'qué miedo', '1')], op);
+  assert.deepEqual([r.votos, r.total, r.ganadora, r.dudosos.length], [{ A: 3, B: 0, C: 1 }, 4, 'A', 1]);
+  assert.equal(contar([c('a', 'A', '1'), c('b', 'B', '1')], op).ganadora, null);
+  assert.equal(contar([], op).ganadora, null);
+});

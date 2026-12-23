@@ -8,6 +8,8 @@ import { estado, buscar, cambio, decir, anotar, chat } from './estado.js';
 import { trabajar } from './motor.js';
 import { fotogramas, montarVideo, TAMANOS } from './medios.js';
 import * as publicar from './publicar.js';
+import * as series from './series.js';
+import * as historias from './historias.js';
 
 export const PASOS = {
   brief: { agente: 'lider', de: [], nombre: 'Encargo' },
@@ -26,7 +28,7 @@ export const dirDe = (p) => carpeta('producciones', p.id);
 const existe = (p, ...r) => fs.existsSync(path.join(dirDe(p), ...r));
 const leerJson = (p, ...r) => JSON.parse(fs.readFileSync(path.join(dirDe(p), ...r), 'utf8'));
 
-export function crear({ idea, formato = 'corto', duracion, redes, referencias = [], musica = '', empezar = true }) {
+export function crear({ idea, formato = 'corto', duracion, redes, referencias = [], musica = '', empezar = true, serie, historia, estilo = '2d' }) {
   idea = String(idea || '').trim();
   if (idea.length < 5) throw new Error('Cuéntame un poco más de la idea.');
   formato = formato === 'largo' ? 'largo' : 'corto';
@@ -39,7 +41,7 @@ export function crear({ idea, formato = 'corto', duracion, redes, referencias = 
   while (buscar(id) || fs.existsSync(carpeta('producciones', id))) id = `${base}-${n++}`;
   const p = { id, titulo: idea.slice(0, 80), idea, formato, duracion, redes, musica: path.basename(musica || ''), creada: Date.now(),
     referencias: referencias.filter((r) => estado.referencias.some((x) => x.id === r)),
-    estado: 'propuesta', pasos: Object.fromEntries(Object.keys(PASOS).map((k) => [k, 'pendiente'])), instrucciones: {}, revisiones: [], costo: 0, rondas: 0, envios: {} };
+    estado: 'propuesta', pasos: Object.fromEntries(Object.keys(PASOS).map((k) => [k, 'pendiente'])), instrucciones: {}, revisiones: [], costo: 0, rondas: 0, envios: {}, estilo: estilo === '3d' ? '3d' : '2d', ...(serie && { serie }), ...(historia && { historia }) };
   for (const c of ['voz', 'diseno', 'miniatura', 'animacion']) fs.mkdirSync(path.join(dirDe(p), c), { recursive: true });
   estado.producciones.unshift(p);
   if (empezar) iniciar(p); else cambio();
@@ -85,6 +87,7 @@ async function producir(p, control) {
   if (control.signal.aborted) throw new Error('Detenido');
   p.estado = 'esperando_aprobacion';
   p.avisada = Date.now();
+  series.alTerminar(p);
   actualizarCronograma();
   decir('lider', `¡«${p.titulo.slice(0, 60)}» está listo! Necesito tu aprobación para publicarlo.`);
   chat('lider', `«${p.titulo}» está listo y revisado por el equipo. Míralo en Aprobar: nada se publica hasta que tú digas que sí.`);
@@ -104,6 +107,7 @@ const REVISION = { type: 'object', additionalProperties: false, required: ['apro
 
 async function encargo(p, paso, senal, { tarea, prompt, validar, escribir, web, queRevisar }) {
   const d = PASOS[paso], id = d.agente, cwd = dirDe(p);
+  prompt += series.contexto(p) + historias.contexto(p);
   const pide = async (texto) => {
     const op = { tarea, prod: p, cwd, escribir: [cwd, ...(escribir || [])], web, senal, paso };
     await trabajar(id, { ...op, prompt: texto });
@@ -142,13 +146,14 @@ const hacer = {
     prompt: `Lee brief.md. ${p.referencias.length ? `Estudia estas referencias (imágenes y fotogramas incluidos):\n${textoReferencias(p)}\n` : ''}Investiga en la web qué funciona hoy en este tema y formato, y los datos que el guion vaya a necesitar. Máximo 8 búsquedas o páginas.\nEscribe investigacion.md (máx. 500 palabras): patrones que funcionan, qué evitar, 5 ganchos posibles, datos comprobados con su enlace, y qué no pudiste comprobar.`,
     validar: () => falta(p, 'investigacion.md') }),
   guion: (p, s) => encargo(p, 'guion', s, { tarea: 'Escribe el guion', web: true,
-    prompt: `Lee brief.md e investigacion.md. Escribe guion.json con esta forma exacta:\n{"titulo": "...", "gancho": "...", "escenas": [{"id": 1, "narracion": "lo que dice la voz", "visual": "qué se ve y qué se mueve", "texto_pantalla": "opcional, máx. 5 palabras"}]}\nLa narración total debe durar unos ${p.duracion} segundos: entre ${Math.round(p.duracion * 2.1)} y ${Math.round(p.duracion * 2.7)} palabras. Escenas de 3 a 8 segundos. La narración es solo texto hablado: sin acotaciones, emojis ni hashtags. Las escenas deben poder animarse con dibujo vectorial, sin video real ni caras de personas reales.`,
+    prompt: `Lee brief.md e investigacion.md. Escribe guion.json con esta forma exacta:\n{"titulo": "...", "gancho": "...", "escenas": [{"id": 1, "narracion": "lo que dice la voz", "visual": "qué se ve y qué se mueve", "texto_pantalla": "opcional, máx. 5 palabras"}]}\nLa narración total debe durar unos ${p.duracion} segundos: entre ${Math.round(p.duracion * 2.1)} y ${Math.round(p.duracion * 2.7)} palabras. Escenas de 3 a 8 segundos. La narración es solo texto hablado: sin acotaciones, emojis ni hashtags. Las escenas deben poder animarse ${p.estilo === '3d' ? 'en 3D por código (Three.js, formas sencillas, luz y cámara)' : 'con dibujo vectorial'}, sin video real ni caras de personas reales.`,
     validar: () => json(p, 'guion.json', (g) => {
       if (!g.titulo || !Array.isArray(g.escenas) || !g.escenas.length) return 'guion.json necesita titulo y escenas';
       if (g.escenas.some((e) => typeof e.narracion !== 'string' || !e.narracion.trim() || !e.visual)) return 'cada escena necesita narracion y visual';
       const n = g.escenas.map((e) => e.narracion).join(' ').split(/\s+/).length;
       if (n > p.duracion * 3.1 || n < p.duracion * 1.6) return `la narración tiene ${n} palabras; ajústala a unas ${Math.round(p.duracion * 2.4)}`;
-      p.titulo = String(g.titulo).slice(0, 100); return '';
+      const mal = historias.revisar(p, 'guion', g); if (mal) return mal;
+      if (!p.historia) p.titulo = String(g.titulo).slice(0, 100); return '';
     }),
     queRevisar: 'guion.json. ¿El primer segundo engancha? ¿Hay relleno? ¿Se cumple la promesa? ¿Los datos coinciden con investigacion.md?' }),
   voz: (p, s) => encargo(p, 'voz', s, { tarea: 'Graba la narración',
@@ -159,29 +164,29 @@ const hacer = {
       return dicho === leerJson(p, 'guion.json').escenas.map((e) => e.narracion).join('|') ? '' : 'la grabación no corresponde al guion actual: vuelve a usar generar_voz';
     } }),
   diseno: (p, s) => encargo(p, 'diseno', s, { tarea: 'Diseña personajes y estilo', escribir: [carpeta('personajes')],
-    prompt: `Lee brief.md y guion.json. Mira si en ${carpeta('personajes')} ya hay personajes del canal que convenga reutilizar.\nCrea en diseno/: uno o más personajes u objetos principales en SVG (piezas agrupadas con id para animarlas), y estilo.md con paleta (códigos hex), tipografías del sistema, fondos y reglas de composición. Haz diseno/hoja.html que muestre todo junto y conviértela con dibujar en diseno/hoja.jpg (1200x1200). Mírala y corrige lo que se vea mal. Si creas un personaje recurrente, guarda una copia en ${carpeta('personajes')}. No hay internet al dibujar: todo local.`,
-    validar: () => falta(p, 'diseno/estilo.md', 'diseno/hoja.jpg') || (fs.readdirSync(path.join(dirDe(p), 'diseno')).some((f) => f.endsWith('.svg')) ? '' : 'falta al menos un SVG en diseno/') }),
+    prompt: `Lee brief.md y guion.json. Mira si en ${carpeta('personajes')} ya hay personajes del canal que convenga reutilizar.\nCrea en diseno/: ${p.estilo === '3d' ? 'modelos.js, un script clásico (sin import) que define window.MODELOS con funciones que construyen personajes, escenarios y objetos con THREE y devuelven un Group con sus partes articuladas en userData (cabeza, ojos, boca, brazos…); THREE ya existe como variable global. Usa geometrías combinadas, biseles, materiales con textura hecha en canvas, sombras y luz con intención: que no parezcan bloques sueltos. Y' : 'uno o más personajes u objetos principales en SVG (piezas agrupadas con id para animarlas), y'} estilo.md con paleta (códigos hex), tipografías del sistema, fondos y reglas de composición. Haz diseno/hoja.html que muestre todo junto y conviértela con dibujar en diseno/hoja.jpg (1200x1200). Mírala y corrige lo que se vea mal. Si creas un personaje recurrente, guarda una copia en ${carpeta('personajes')}. No hay internet al dibujar: todo local.`,
+    validar: () => falta(p, 'diseno/estilo.md', 'diseno/hoja.jpg') || (p.estilo === '3d' ? falta(p, 'diseno/modelos.js') : fs.readdirSync(path.join(dirDe(p), 'diseno')).some((f) => f.endsWith('.svg')) ? '' : 'falta al menos un SVG en diseno/') }),
   publicacion: (p, s) => {
     const ocupadas = estado.producciones.filter((x) => x.id !== p.id && x.calendario).flatMap((x) => Object.entries(x.calendario).map(([r, f]) => `${r} ${f}`));
     return encargo(p, 'publicacion', s, { tarea: 'Prepara textos y fechas',
-      prompt: `Lee brief.md, guion.json y limites-por-red.md de las guías. Ahora es ${ahoraEn(ZONA)} (${ZONA}). Fechas ya ocupadas: ${ocupadas.join('; ') || 'ninguna'}.\nEscribe publicacion.json: {"motivo": "por qué estas fechas", "redes": {${p.redes.map((r) => `"${r}": {"titulo": "...", "descripcion": "...", "hashtags": ["sin almohadilla"], "fecha": "AAAA-MM-DDTHH:mm"}`).join(', ')}}}\nTítulos de hasta 90 caracteres, de 3 a 5 hashtags, descripción propia para cada red sin hashtags dentro. Fechas en hora local, a partir de mañana.`,
-      validar: () => json(p, 'publicacion.json', (x) => { for (const r of p.redes) { const m = revisarRed(r, x.redes?.[r]); if (m) return m; } p.calendario = Object.fromEntries(p.redes.map((r) => [r, x.redes[r].fecha])); return ''; }) });
+      prompt: `Lee brief.md, guion.json y limites-por-red.md de las guías. Ahora es ${ahoraEn(ZONA)} (${ZONA}). Fechas ya ocupadas: ${ocupadas.join('; ') || 'ninguna'}.\nEscribe publicacion.json: {"motivo": "por qué estas fechas", "redes": {${p.redes.map((r) => `"${r}": {"titulo": "...", "descripcion": "...", "hashtags": ["sin almohadilla"], "fecha": "AAAA-MM-DDTHH:mm"}`).join(', ')}}}\nTítulos de hasta 90 caracteres, de 3 a 5 hashtags, descripción propia para cada red sin hashtags dentro. Fechas en hora local, a partir de mañana.${series.fechaDe(p) ? ` Este video ya tiene fecha asignada en su serie: usa ${series.fechaDe(p)} en todas las redes.` : ''}`,
+      validar: () => json(p, 'publicacion.json', (x) => { for (const r of p.redes) { const m = revisarRed(r, x.redes?.[r]); if (m) return m; } const mal = historias.revisar(p, 'publicacion', x); if (mal) return mal; p.calendario = Object.fromEntries(p.redes.map((r) => [r, x.redes[r].fecha])); return ''; }) });
   },
   miniatura: (p, s) => {
     const [an, al] = p.formato === 'corto' ? TAMANOS.corto : [1280, 720];
     return encargo(p, 'miniatura', s, { tarea: 'Diseña la miniatura',
-      prompt: `Lee brief.md, guion.json y diseno/estilo.md; usa los SVG de diseno/. Crea miniatura/miniatura.html de ${an}x${al} px y conviértela con dibujar en miniatura/miniatura.jpg. Mírala, imagina cómo se ve en un móvil y mejórala al menos una vez.${p.formato === 'corto' ? ' Deja lo importante en el cuadrado central: las redes recortan los bordes.' : ' Deja libre la esquina inferior derecha: ahí va la duración.'} No hay internet al dibujar.`,
+      prompt: `Lee brief.md, guion.json y diseno/estilo.md; usa ${p.estilo === '3d' ? 'los modelos de diseno/modelos.js en una escena THREE (variable global) con el título encima en HTML' : 'los SVG de diseno/'}. Crea miniatura/miniatura.html de ${an}x${al} px y conviértela con dibujar en miniatura/miniatura.jpg. Mírala, imagina cómo se ve en un móvil y mejórala al menos una vez.${p.formato === 'corto' ? ' Deja lo importante en el cuadrado central: las redes recortan los bordes.' : ' Deja libre la esquina inferior derecha: ahí va la duración.'} No hay internet al dibujar.`,
       validar: () => falta(p, 'miniatura/miniatura.jpg'), queRevisar: 'la imagen miniatura/miniatura.jpg (ábrela). ¿Se entiende en un segundo y en pequeño? ¿Respeta el estilo? ¿Hay textos cortados?' });
   },
   animacion: (p, s) => {
     const [an, al] = TAMANOS[p.formato];
     return encargo(p, 'animacion', s, { tarea: 'Anima las escenas',
-      prompt: `Lee guion.json, voz/tiempos.json, diseno/estilo.md y los SVG de diseno/. Crea animacion/animacion.html, una página de ${an}x${al} px que contiene toda la animación.\n
+      prompt: `Lee guion.json, voz/tiempos.json, diseno/estilo.md y ${p.estilo === '3d' ? 'diseno/modelos.js' : 'los SVG de diseno/'}. Crea animacion/animacion.html, una página de ${an}x${al} px que contiene toda la animación.\n
 Contrato técnico:
 - Debe definir window.irA(t): dibuja el estado exacto del segundo t. Se llama en cualquier orden, así que todo depende solo de t: nada de setTimeout, requestAnimationFrame, animaciones CSS, Date ni Math.random sin semilla.
 - window.DATOS ya existe al cargar: {duracion, escenas:[{id, inicio, fin, narracion, palabras:[{texto, inicio, fin}]}]}. Sincroniza con esos tiempos, no con números escritos a mano.
 - Los subtítulos los añade el motor (${p.formato === 'corto' ? 'entre el 69 % y el 80 % de la altura' : 'a partir del 83 % de la altura'}): deja esa franja sin texto ni elementos clave y no pongas subtítulos tuyos.${p.formato === 'corto' ? ' Evita también el 12 % superior, el 20 % inferior y el 13 % derecho, que tapan los botones de las redes.' : ''}
-- Sin internet: SVG incrustado en el HTML, canvas o CSS, y fuentes del sistema.
+- Sin internet y con fuentes del sistema. ${p.estilo === '3d' ? 'Animación 3D: THREE ya existe como variable global (no lo importes). Carga los modelos con <script src="../diseno/modelos.js"></script>. Un solo WebGLRenderer con preserveDrawingBuffer: true, setPixelRatio(1) y sombras; irA(t) coloca todo y llama a renderer.render. Cámara de cine: planos variados, travellings, primeros planos, niebla, luces que cambian con la emoción. Textos en HTML encima del canvas.' : 'SVG incrustado en el HTML, canvas o CSS.'}
 - Rápido: evita filtros pesados y miles de elementos.\n
 Calidad: llena el encuadre, personajes con vida (parpadeo, respiración, boca al hablar), entradas y salidas con easing, transiciones entre escenas y el gancho visual ya en t=0. Usa ver_animacion para revisar al menos dos veces momentos de todas las escenas y corrige lo que falle.`,
       validar: () => falta(p, 'animacion/animacion.html'),
@@ -289,7 +294,7 @@ export async function aprobar(p, redes) {
     p.estado = Object.values(p.envios).some((e) => e.estado === 'error') ? 'esperando_aprobacion' : 'publicada';
     if (p.estado !== 'publicada') p.error = 'Alguna red falló. Las que salieron bien no se repetirán.'; else delete p.error;
   }
-  actualizarCronograma(); cambio();
+  series.alTerminar(p); actualizarCronograma(); cambio();
 }
 
 export async function comprobarEnvios() {
@@ -300,7 +305,7 @@ export async function comprobarEnvios() {
       const s = await publicar.consultar(e);
       const x = (s.results || []).find((y) => y.platform === r);
       if (!x) continue;
-      Object.assign(e, x.success ? { estado: 'publicado', url: x.post_url } : { estado: 'error', error: x.message });
+      Object.assign(e, x.success ? { estado: 'publicado', url: x.post_url, post_id: x.platform_post_id, publicado: Date.parse(x.upload_timestamp) || Date.now() } : { estado: 'error', error: x.message });
       if (!x.success) { p.estado = 'esperando_aprobacion'; p.error = `${r} rechazó el video: ${x.message}`; }
       cambio();
     } catch (err) { console.warn(`Estado de ${p.id}/${r}: ${err.message}`); }
@@ -310,6 +315,7 @@ export async function comprobarEnvios() {
 export function actualizarCronograma() {
   const filas = estado.producciones.filter((p) => p.calendario && p.estado !== 'descartada')
     .flatMap((p) => Object.entries(p.calendario).map(([red, fecha]) => ({ red, fecha, titulo: p.titulo, estado: p.envios[red]?.estado || p.estado, carpeta: p.id })))
+    .concat(estado.series.flatMap((s) => s.items.filter((i) => !i.produccion && i.fecha).flatMap((i) => s.redes.map((red) => ({ red, fecha: i.fecha, titulo: i.titulo, estado: 'previsto' })))))
     .sort((a, b) => a.fecha.localeCompare(b.fecha));
   for (const red of REDES) {
     const f = filas.filter((x) => x.red === red);

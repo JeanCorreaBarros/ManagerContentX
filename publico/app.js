@@ -10,7 +10,7 @@ function h(tipo, props = {}, ...hijos) {
   return e;
 }
 const RED = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook' };
-const ESTADO = { propuesta: 'Propuesta', en_curso: 'En marcha', esperando_aprobacion: 'Espera tu aprobación', publicando: 'Enviando', publicada: 'Aprobada y enviada', lista: 'Guardada, sin publicar', pausada: 'En pausa', descartada: 'Descartada', programado: 'Programado', procesando: 'Procesando', publicado: 'Publicado', error: 'Falló' };
+const ESTADO = { propuesta: 'Propuesta', en_curso: 'En marcha', esperando_aprobacion: 'Espera tu aprobación', publicando: 'Enviando', publicada: 'Aprobada y enviada', lista: 'Guardada, sin publicar', pausada: 'En pausa', descartada: 'Descartada', programado: 'Programado', procesando: 'Procesando', publicado: 'Publicado', error: 'Falló', previsto: 'Previsto' };
 let E, equipo = [], PASOS = {}, info = {}, sala;
 const nombre = (id) => equipo.find((a) => a.id === id)?.nombre || id;
 const pendientes = () => E.producciones.filter((p) => p.estado === 'esperando_aprobacion');
@@ -75,13 +75,14 @@ async function verNueva() {
   const aj = await api('GET', '/api/ajustes');
   abrir('nueva', 'Nueva idea', 'media', () => {
     const f = h('form', { className: 'cuerpo', style: 'padding:0', onsubmit: accion(async () => {
-      const d = new FormData(f), r = await api('POST', '/api/producciones', { idea: d.get('idea'), formato: d.get('formato'), duracion: d.get('duracion'), musica: d.get('musica'), redes: d.getAll('red'), referencias: d.getAll('ref') });
+      const d = new FormData(f), r = await api('POST', '/api/producciones', { idea: d.get('idea'), formato: d.get('formato'), duracion: d.get('duracion'), musica: d.get('musica'), estilo: d.get('estilo'), redes: d.getAll('red'), referencias: d.getAll('ref') });
       refsElegidas = []; cerrar('nueva'); avisar('Encargo en marcha. Mira cómo trabaja el equipo.'); return r;
     }) },
       h('label.campo', {}, '¿De qué va el video?', h('textarea', { name: 'idea', required: true, minLength: 5, maxLength: 3000, rows: 4, placeholder: 'Ej.: por qué los pulpos prefieren caminar, contado por un pulpo gruñón' })),
       h('div.fila.dos', {},
         h('label.campo', {}, 'Formato', h('select', { name: 'formato', onchange: (e) => { const corto = e.target.value === 'corto', dur = f.elements.duracion; dur.max = corto ? 90 : 600; dur.value = corto ? 35 : 180; for (const c of f.querySelectorAll('[name=red]')) c.checked = corto || ['youtube', 'facebook'].includes(c.value); } }, h('option', { value: 'corto' }, 'Corto vertical (Shorts, Reels, TikTok)'), h('option', { value: 'largo' }, 'Largo horizontal (YouTube)'))),
         h('label.campo', {}, 'Duración en segundos', h('input', { name: 'duracion', type: 'number', min: 10, max: 90, value: 35, required: true })),
+        elegirEstilo('2d'),
         h('label.campo', {}, 'Música de fondo', h('select', { name: 'musica' }, h('option', { value: '' }, 'Sin música'), aj.musica.map((m) => h('option', { value: m }, m))))),
       h('fieldset', { style: 'border:0;padding:0' }, h('legend', { style: 'font-weight:700;font-size:12.5px' }, 'Redes'), h('div.fila', {}, Object.entries(RED).map(([k, n]) => h('label.marca', {}, h('input', { type: 'checkbox', name: 'red', value: k, checked: true }), n)))),
       E.referencias.length > 0 && h('fieldset', { style: 'border:0;padding:0' }, h('legend', { style: 'font-weight:700;font-size:12.5px' }, 'Usar como guía'), h('div', { style: 'max-height:130px;overflow:auto;display:grid' }, E.referencias.map((r) => h('label.marca', {}, h('input', { type: 'checkbox', name: 'ref', value: r.id, checked: refsElegidas.includes(r.id) }), r.nombre)))),
@@ -172,11 +173,12 @@ async function verAprobar(id) {
 }
 function verCronograma() {
   abrir('cronograma', 'Cronograma', 'media', () => {
-    const f = E.producciones.filter((p) => p.calendario && p.estado !== 'descartada').flatMap((p) => Object.entries(p.calendario).map(([red, fecha]) => ({ red, fecha, p }))).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const previstos = E.series.flatMap((s) => s.items.filter((i) => !i.produccion && i.fecha).flatMap((i) => s.redes.map((red) => ({ red, fecha: i.fecha, p: { titulo: i.titulo, estado: 'previsto', envios: {} } }))));
+    const f = E.producciones.filter((p) => p.calendario && p.estado !== 'descartada').flatMap((p) => Object.entries(p.calendario).map(([red, fecha]) => ({ red, fecha, p }))).concat(previstos).sort((a, b) => a.fecha.localeCompare(b.fecha));
     if (!f.length) return h('div.hoja', {}, h('p', {}, 'El calendario está vacío. Gael propone fechas en cuanto un guion está listo. También puedes pedirle a Clara un plan para toda la semana.'));
     const dias = Object.groupBy(f, (x) => x.fecha.slice(0, 10));
     return Object.entries(dias).map(([d, xs]) => h('div.hoja', { style: 'gap:2px' }, h('h3', {}, new Date(`${d}T12:00`).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })), xs.map((x) => h('div.dia', {}, h('strong', {}, x.fecha.slice(11)), h('span', {}, RED[x.red]), h('span', {}, x.p.titulo), h(`span.estado.${x.p.estado}`, {}, ESTADO[x.p.envios[x.red]?.estado || x.p.estado])))));
-  }, { vivo: () => JSON.stringify(E.producciones.map((p) => [p.titulo, p.calendario, p.estado, p.envios])) });
+  }, { vivo: () => JSON.stringify([E.series, E.producciones.map((p) => [p.titulo, p.calendario, p.estado, p.envios])]) });
 }
 function verReferencias() {
   abrir('referencias', 'Referencias', 'media', () => {
@@ -236,6 +238,121 @@ function verAgente(id) {
   }, { vivo: () => JSON.stringify(E.agentes[id]) });
 }
 
+// ---------- Cuentas que sirven de guia ----------
+const miles = (n) => (n === null || n === undefined ? 'sin dato' : new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 }).format(n));
+function verCuentas() {
+  abrir('cuentas', 'Cuentas', 'media', () => {
+    const f = h('form.hoja', { onsubmit: accion(async () => { await api('POST', '/api/cuentas', { url: f.elements.url.value, nota: f.elements.nota.value }); f.reset(); document.activeElement.blur(); refrescar(ventanas.get('cuentas')); avisar('Nico abre la cuenta y lee todos sus videos.'); }) },
+      h('label.campo', {}, 'Enlace del perfil (TikTok, YouTube o Instagram)', h('input', { name: 'url', required: true, placeholder: 'https://www.tiktok.com/@usuario' })),
+      h('label.campo', {}, '¿Qué quieres aprender de ella? (opcional)', h('input', { name: 'nota', maxLength: 500 })),
+      h('p.tenue', {}, 'Nico lee la lista completa con vistas y fechas, mira las portadas y lo que se dice en los más vistos. Para Instagram hace falta Upload-Post y que la cuenta sea profesional.'),
+      h('div', {}, h('button.boton.si', {}, 'Leer y estudiar')));
+    return [f, E.cuentas.map((c) => h('article.hoja', {},
+      h('div.titular', {}, h('h3', {}, c.nombre), h('span.estado', {}, RED[c.red])),
+      h('p.tenue', {}, `${c.total ? `${c.total} videos leídos` : c.url}${c.seguidores ? ` · ${miles(c.seguidores)} seguidores` : ''}`),
+      c.fase && h('p.nota', { role: 'status' }, c.fase), c.error && h('p.error', {}, c.error), c.aviso && h('p.nota', {}, c.aviso),
+      h('div.fila', {},
+        c.informe && h('button.boton.sol', { onclick: accion(() => nuevaSerie(c.id)) }, 'Crear serie'),
+        c.informe && h('button.boton.sol', { onclick: accion(() => nuevaHistoria(c.id)) }, 'Crear historia por partes'),
+        c.total > 0 && h('button.boton', { onclick: accion(() => verVideos(c)) }, 'Ver videos'),
+        c.informe && h('button.boton', { onclick: accion(async () => { const d = await api('GET', `/api/cuentas/${c.id}`); abrir(`informe-${c.id}`, `Informe: ${c.nombre}`, 'media', () => h('pre.hoja', {}, d.informe)); }) }, 'Leer informe'),
+        !c.fase && h('button.boton', { onclick: accion(() => api('POST', `/api/cuentas/${c.id}/actualizar`, {})) }, 'Actualizar'))))];
+  }, { vivo: () => JSON.stringify(E.cuentas) });
+}
+async function verVideos(c) {
+  const { videos } = await api('GET', `/api/cuentas/${c.id}`);
+  let orden = 'recientes', hasta = 60;
+  const v = abrir(`videos-${c.id}`, `Videos de ${c.nombre}`, 'ancha', () => {
+    const l = orden === 'recientes' ? videos : orden === 'antiguos' ? [...videos].reverse() : [...videos].sort((a, b) => (b.vistas ?? -1) - (a.vistas ?? -1));
+    return [h('label.campo', {}, `${videos.length} videos, ordenados por`, h('select', { onchange: (e) => { orden = e.target.value; refrescar(v); } }, [['recientes', 'Más recientes'], ['antiguos', 'Desde el primero'], ['mejores', 'Más vistos']].map(([k, n]) => h('option', { value: k, selected: k === orden }, n)))),
+      h('div', { style: 'overflow-x:auto' }, h('table.tabla', {}, h('thead', {}, h('tr', {}, ['Video', 'Vistas', 'Likes', 'Duración', 'Fecha'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', {}, l.slice(0, hasta).map((x) => h('tr', {}, h('td', {}, /^https:/.test(x.url) ? h('a', { href: x.url, target: '_blank', rel: 'noreferrer' }, x.titulo || 'Sin título') : x.titulo), h('td', {}, miles(x.vistas)), h('td', {}, miles(x.likes)), h('td', {}, x.duracion ? `${Math.round(x.duracion)} s` : 'sin dato'), h('td', {}, x.fecha?.slice(0, 10) || 'sin dato')))))),
+      l.length > hasta && h('div', {}, h('button.boton', { onclick: () => { hasta += 100; refrescar(v); } }, 'Ver más'))];
+  });
+}
+
+// ---------- Series e historias ----------
+const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const casillas = (titulo, nombre, ops, marcadas) => h('fieldset.grupo', {}, h('legend', {}, titulo), h('div.fila', {}, ops.map(([v, n]) => h('label.marca', {}, h('input', { type: 'checkbox', name: nombre, value: v, checked: !marcadas || marcadas.includes(v) }), n))));
+const elegirEstilo = (def) => h('label.campo', {}, 'Animación', h('select', { name: 'estilo' }, h('option', { value: '3d', selected: def === '3d' }, '3D por código (más lenta)'), h('option', { value: '2d', selected: def === '2d' }, '2D ilustrada')));
+const cuentasListas = () => E.cuentas.filter((c) => c.informe);
+function nuevaSerie(cuenta) {
+  if (!cuentasListas().length) { avisar('Primero añade una cuenta y deja que Nico la estudie.'); return verCuentas(); }
+  abrir('nueva-serie', 'Nueva serie', 'media', () => {
+    const f = h('form', { className: 'cuerpo', style: 'padding:0', onsubmit: accion(async () => {
+      const d = new FormData(f), g = (k) => d.get(k);
+      await api('POST', '/api/series', { cuenta: g('cuenta'), nombre: g('nombre'), cantidad: g('cantidad'), orden: g('orden'), formato: g('formato'), duracion: g('duracion'), estilo: g('estilo'), inicio: g('inicio'), horas: [g('hora'), g('hora2')].filter(Boolean), dias: d.getAll('dia'), redes: d.getAll('red'), nota: g('nota') });
+      cerrar('nueva-serie'); verSeries(); avisar('Clara prepara el plan. Podrás cambiarlo antes de empezar.');
+    }) },
+      h('div.fila.dos', {}, h('label.campo', {}, 'Inspirada en', h('select', { name: 'cuenta' }, cuentasListas().map((c) => h('option', { value: c.id, selected: c.id === cuenta }, c.nombre)))), h('label.campo', {}, 'Nombre de la serie', h('input', { name: 'nombre', maxLength: 80, placeholder: 'Opcional' }))),
+      h('div.fila.dos', {}, h('label.campo', {}, '¿Cuántos videos?', h('input', { name: 'cantidad', type: 'number', min: 1, max: 30, value: 10, required: true })), h('label.campo', {}, 'Empezar por', h('select', { name: 'orden' }, h('option', { value: 'mejores' }, 'Los más vistos'), h('option', { value: 'antiguos' }, 'El primero que publicó'), h('option', { value: 'recientes' }, 'Los más recientes')))),
+      h('div.fila.dos', {}, h('label.campo', {}, 'Formato', h('select', { name: 'formato', onchange: (e) => { const c = e.target.value === 'corto', x = f.elements.duracion; x.max = c ? 90 : 600; x.value = c ? 35 : 180; } }, h('option', { value: 'corto' }, 'Corto vertical'), h('option', { value: 'largo' }, 'Largo horizontal'))), h('label.campo', {}, 'Duración en segundos', h('input', { name: 'duracion', type: 'number', min: 10, max: 90, value: 35, required: true })), elegirEstilo('2d')),
+      h('div.fila.dos', {}, h('label.campo', {}, 'Primer día', h('input', { name: 'inicio', type: 'date' })), h('label.campo', {}, 'Hora', h('input', { name: 'hora', type: 'time', value: '19:00', required: true })), h('label.campo', {}, 'Segunda hora', h('input', { name: 'hora2', type: 'time' }))),
+      casillas('Días de publicación', 'dia', [1, 2, 3, 4, 5, 6, 0].map((d) => [String(d), DIAS[d]])), casillas('Redes', 'red', Object.entries(RED)),
+      h('label.campo', {}, 'Indicaciones para el equipo', h('textarea', { name: 'nota', rows: 2, maxLength: 1000 })),
+      h('p.tenue', {}, 'Usamos los temas y la mecánica de la cuenta con guiones, personajes y animación propios. Copiar sus textos o personajes puede costarte la monetización o una reclamación.'),
+      h('div', {}, h('button.boton.si', {}, 'Preparar plan')));
+    return f;
+  });
+}
+function nuevaHistoria(cuenta) {
+  abrir('nueva-historia', 'Nueva historia por partes', 'media', () => {
+    const f = h('form', { className: 'cuerpo', style: 'padding:0', onsubmit: accion(async () => {
+      const d = new FormData(f), o = Object.fromEntries(['nombre', 'premisa', 'cuenta', 'opciones', 'horasVoto', 'maxPartes', 'duracion', 'estilo'].map((k) => [k, d.get(k)]));
+      await api('POST', '/api/historias', { ...o, redes: d.getAll('red') }); cerrar('nueva-historia'); verSeries(); avisar('La parte 1 está en marcha.');
+    }) },
+      h('label.campo', {}, 'Nombre', h('input', { name: 'nombre', required: true, maxLength: 60, placeholder: 'Ej.: El faro que no aparece en los mapas' })),
+      h('label.campo', {}, '¿Cómo empieza?', h('textarea', { name: 'premisa', required: true, minLength: 15, maxLength: 3000, rows: 4, placeholder: 'Quién es el protagonista, dónde está y qué le amenaza' })),
+      h('div.fila.dos', {}, h('label.campo', {}, 'Opciones para votar', h('input', { name: 'opciones', type: 'number', min: 2, max: 4, value: 3, required: true })), h('label.campo', {}, 'Horas para votar', h('input', { name: 'horasVoto', type: 'number', min: 1, max: 168, value: 24, required: true })), h('label.campo', {}, 'Partes (0 = sin fin)', h('input', { name: 'maxPartes', type: 'number', min: 0, max: 100, value: 10, required: true }))),
+      h('div.fila.dos', {}, h('label.campo', {}, 'Segundos por parte', h('input', { name: 'duracion', type: 'number', min: 15, max: 90, value: 45, required: true })), elegirEstilo('3d'), h('label.campo', {}, 'Cuenta guía', h('select', { name: 'cuenta' }, h('option', { value: '' }, 'Ninguna'), cuentasListas().map((c) => h('option', { value: c.id, selected: c.id === cuenta }, c.nombre))))),
+      casillas('Redes', 'red', Object.entries(RED)),
+      h('p.tenue', {}, 'Cada parte termina con una decisión. Sol cuenta un voto por persona en cada red y el equipo produce la parte siguiente. Tú la apruebas antes de publicarla.'),
+      h('div', {}, h('button.boton.si', {}, 'Empezar la parte 1')));
+    return f;
+  });
+}
+const ESERIE = { planeando: 'Clara prepara el plan', plan: 'Plan listo', activa: 'En marcha', pausada: 'En pausa', completada: 'Lote terminado', error: 'Falló', terminada: 'Terminada' };
+const verProd = (p) => p && (p.estado === 'esperando_aprobacion' ? h('button.boton.sol', { onclick: accion(() => verAprobar(p.id)) }, 'Revisar') : h(`span.estado.${p.estado}`, {}, ESTADO[p.estado]));
+function editarIdea(s, i) {
+  abrir('idea', `Video ${i.n}`, 'media', () => {
+    const t = h('input', { value: i.titulo, maxLength: 100 }), d = h('textarea', { value: i.idea, rows: 6, maxLength: 1500 }), enviar = (x) => accion(async () => { await api('POST', `/api/series/${s.id}/item`, { n: i.n, ...x() }); cerrar('idea'); });
+    return [h('label.campo', {}, 'Título', t), h('label.campo', {}, 'Idea', d), h('p.tenue', {}, `Parte de: ${i.origen.titulo}`), h('div.fila', {}, h('button.boton.si', { onclick: enviar(() => ({ titulo: t.value, idea: d.value })) }, 'Guardar'), h('button.boton.no', { onclick: enviar(() => ({ quitar: true })) }, 'Quitar de la serie'))];
+  });
+}
+function tarjetaSerie(s) {
+  const post = (a) => accion(() => api('POST', `/api/series/${s.id}/${a}`, {})), prods = s.items.map((i) => E.producciones.find((p) => p.id === i.produccion)), hechos = prods.filter((p) => ['publicada', 'lista'].includes(p?.estado)).length;
+  return h('article.hoja', {},
+    h('div.titular', {}, h('h3', {}, s.nombre), h('span.estado', {}, ESERIE[s.estado])),
+    h('p.tenue', {}, `${hechos} de ${s.items.length || s.cantidad} aprobados · ${s.dias.length === 7 ? 'todos los días' : s.dias.map((d) => DIAS[d]).join(', ')} a las ${s.horas.join(' y ')}`),
+    s.error && h('p.error', {}, s.error),
+    s.estado === 'activa' && !hechos && h('p.nota', {}, 'El primer video es el piloto. En cuanto lo apruebes, el equipo sigue con los demás en el mismo estilo.'),
+    s.items.length > 0 && h('ol.plan', {}, s.items.map((i, k) => h('li', {}, h('strong', {}, String(i.n)), h('div', {}, i.titulo, h('br'), h('span.tenue', {}, i.fecha ? i.fecha.replace('T', ' ') : 'sin fecha')), prods[k] ? verProd(prods[k]) : h('button.boton', { onclick: () => editarIdea(s, i) }, 'Ver idea')))),
+    h('div.fila', {}, ['plan', 'pausada'].includes(s.estado) && s.items.length > 0 && h('button.boton.si', { onclick: post('empezar') }, s.estado === 'plan' ? 'Empezar' : 'Continuar'), s.estado === 'activa' && h('button.boton', { onclick: post('pausar') }, 'Pausar la serie'), ['completada', 'error'].includes(s.estado) && h('button.boton.sol', { onclick: post('mas') }, s.estado === 'error' ? 'Reintentar plan' : `Planear los siguientes ${s.cantidad}`)));
+}
+function tarjetaHistoria(x) {
+  const act = (a) => accion(() => api('POST', `/api/historias/${x.id}/estado`, { accion: a })), parte = x.partes.at(-1), v = parte.votacion, p = E.producciones.find((y) => y.id === parte.produccion), max = v?.votos ? Math.max(1, ...Object.values(v.votos)) : 1;
+  const falta = v && Math.max(0, Math.round((v.cierra - Date.now()) / 36e5));
+  return h('article.hoja', {},
+    h('div.titular', {}, h('h3', {}, x.nombre), h('span.estado', {}, ESERIE[x.estado])),
+    h('ol.plan', {}, x.partes.map((y) => { const q = E.producciones.find((z) => z.id === y.produccion), o = y.votacion?.opciones.find((z) => z.clave === y.votacion.ganadora); return h('li', {}, h('strong', {}, String(y.n)), h('div', {}, `Parte ${y.n}`, o && [h('br'), h('span.tenue', {}, `Ganó ${o.clave}: ${o.texto} (${y.votacion.total ? `${y.votacion.votos[o.clave]} de ${y.votacion.total} votos` : y.votacion.motivo.toLowerCase()})`)]), verProd(q)); })),
+    v && v.estado !== 'cerrada' && h('div', { style: 'display:grid;gap:8px' }, h('h3', {}, v.pregunta),
+      v.opciones.map((o) => h('div.voto', {}, h('span', {}, `${o.clave}. ${o.texto}`), h('span', {}, v.votos ? String(v.votos[o.clave]) : ''), h('div.barra', {}, h('i', { style: `width:${v.votos ? (v.votos[o.clave] / max) * 100 : 0}%` })))),
+      h('p.tenue', {}, v.estado === 'contando' ? 'Sol está contando los votos…' : v.estado === 'decidir' ? 'La decisión es tuya.' : `Votación abierta: ${falta < 1 ? 'cierra en menos de una hora' : `quedan unas ${falta} h`}. ${v.total || 0} votos claros hasta ahora.`),
+      v.aviso && h('p.error', {}, v.aviso)),
+    p && ['publicada', 'lista'].includes(p.estado) && v?.estado !== 'cerrada' && v?.estado !== 'contando' && x.estado !== 'terminada' && h('details', { open: v?.estado === 'decidir' }, h('summary', {}, 'Cerrar la votación ahora'), h('div', { style: 'display:grid;gap:9px;padding-top:9px' },
+      v && h('div.fila', {}, v.opciones.map((o) => h('button.boton', { onclick: accion(() => api('POST', `/api/historias/${x.id}/decidir`, { clave: o.clave })) }, `Que gane ${o.clave}`))),
+      h('label.campo', {}, 'O pega los comentarios, uno por línea', h('textarea', { className: 'pegados', rows: 3 })),
+      h('div', {}, h('button.boton', { onclick: accion((ev) => api('POST', `/api/historias/${x.id}/contar`, { texto: ev.currentTarget.closest('details').querySelector('.pegados').value })) }, info.conectado ? 'Contar ahora' : 'Contar estos comentarios')))),
+    h('div.fila', {}, x.estado === 'activa' && h('button.boton', { onclick: act('pausar') }, 'Pausar la historia'), x.estado === 'pausada' && h('button.boton.si', { onclick: act('continuar') }, 'Continuar'), p?.estado === 'descartada' && h('button.boton.sol', { onclick: act('rehacer') }, `Rehacer la parte ${parte.n}`)));
+}
+function verSeries() {
+  abrir('series', 'Series e historias', 'media', () => [
+    h('div.fila', {}, h('button.boton.sol', { onclick: accion(() => nuevaSerie()) }, 'Nueva serie'), h('button.boton.sol', { onclick: accion(() => nuevaHistoria()) }, 'Nueva historia por partes')),
+    !E.series.length && !E.historias.length && h('div.hoja', {}, h('p', {}, h('strong', {}, 'Serie: '), 'el equipo estudia una cuenta y hace, por ejemplo, 10 videos en orden. Los revisas uno a uno y salen según el calendario.'), h('p', {}, h('strong', {}, 'Historia por partes: '), 'cada video termina con una pregunta y los comentarios deciden cómo sigue.')),
+    E.historias.map(tarjetaHistoria), E.series.map(tarjetaSerie)],
+  { vivo: () => JSON.stringify([E.series, E.historias, E.producciones.map((p) => [p.id, p.estado])]) });
+}
+
 // ---------- Barra ----------
 const px = (d, c = '#ffd84a') => `<svg viewBox="0 0 12 12" aria-hidden="true"><path fill="${c}" d="${d}"/></svg>`;
 const BOTONES = [
@@ -243,6 +360,8 @@ const BOTONES = [
   ['Producciones', verProducciones, px('M0 1h12v2H0zM0 4h12v7H0zM5 5v5h1V9h1V8h1V7H7V6H6V5z', '#8fd6e0')],
   ['Aprobar', () => verAprobar(), px('M9 1h2v2h-1v2H9v2H8v2H7v2H5V9H4V8H3V7H2V5h2v1h1v1h1V5h1V3h1V2h1z', '#5fe0a0')],
   ['Cronograma', verCronograma, px('M2 0h2v1h4V0h2v1h2v11H0V1h2zM1 4v7h10V4zM2 5h2v2H2zM5 5h2v2H5zM8 8h2v2H8z', '#ff9a5c')],
+  ['Cuentas', verCuentas, px('M3 0h5v5H3zM1 7h9v4H1zM10 2h2v2h-2zM10 7h2v3h-1V7z', '#ffb3d1')],
+  ['Series', verSeries, px('M0 0h8v3H0zM2 4h8v3H2zM4 8h8v4H4z', '#8fe3c0')],
   ['Referencias', verReferencias, px('M0 1h5v1h7v9H0zM2 4v1h8V4zM2 6v1h6V6z', '#c5b6ff')],
   ['Rendimiento', verRendimiento, px('M0 7h3v5H0zM4 4h3v8H4zM8 0h3v12H8z', '#ff7f97')],
   ['Ajustes', verAjustes, px('M5 0h2v2h2V1h1v1h1v1h-1v2h2v2h-2v2h1v1h-1v1H9v-1H7v2H5v-2H3v1H2v-1H1V9h1V7H0V5h2V3H1V2h1V1h1v1h2zM5 5v2h2V5z', '#cfd5e2')],
@@ -296,6 +415,7 @@ function conectar() {
   es.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.tipo === 'inicio') {
+      if (equipo.length && equipo.length !== m.equipo.length) return location.reload(); // la oficina se actualizó
       E = m.estado; info = m; equipo = m.equipo; PASOS = m.pasos; $('#cartel').classList.toggle('demo', m.demo);
       if (!sala) {
         sala = new Sala($('#lienzo')); medir();

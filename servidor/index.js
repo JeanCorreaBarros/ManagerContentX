@@ -10,6 +10,9 @@ import { perfilCanal } from './motor.js';
 import * as prod from './produccion.js';
 import * as oficina from './oficina.js';
 import * as publicar from './publicar.js';
+import * as cuentas from './cuentas.js';
+import * as series from './series.js';
+import * as historias from './historias.js';
 
 const TIPOS = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', woff2: 'font/woff2', json: 'text/plain', md: 'text/plain', txt: 'text/plain' };
 const HOSTS = new Set([`localhost:${PUERTO}`, `127.0.0.1:${PUERTO}`]);
@@ -42,6 +45,9 @@ function servir(req, res, archivo, { ajeno = false } = {}) {
 function responder(res, codigo, j) { res.writeHead(codigo, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(j)); }
 const pedirProd = (id) => { const p = buscar(id); if (!p) throw new Error('No encuentro esa producción.'); return p; };
 const pedirRef = (id) => { const r = estado.referencias.find((x) => x.id === id); if (!r) throw new Error('No encuentro esa referencia.'); return r; };
+const pedirCuenta = (id) => { const c = estado.cuentas.find((x) => x.id === id); if (!c) throw new Error('No encuentro esa cuenta.'); return c; };
+const pedirHistoria = (id) => { const h = historias.buscarHistoria(id); if (!h) throw new Error('No encuentro esa historia.'); return h; };
+const pedirSerie = (id) => { const s = series.buscarSerie(id); if (!s) throw new Error('No encuentro esa serie.'); return s; };
 const leer = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 
 const acciones = {
@@ -63,6 +69,7 @@ const acciones = {
   },
   'GET /api/producciones/:id': (id) => {
     const p = pedirProd(id), d = prod.dirDe(p);
+    if (p.estado === 'esperando_aprobacion') { series.alTerminar(p); cambio(); }
     let publicacion = null, guion = null;
     try { publicacion = JSON.parse(leer(path.join(d, 'publicacion.json'))); } catch { /* aun no existe */ }
     try { guion = JSON.parse(leer(path.join(d, 'guion.json'))); } catch { /* aun no existe */ }
@@ -71,6 +78,18 @@ const acciones = {
   'POST /api/referencias': async (_, b) => { if (!b.url) throw new Error('Pega un enlace.'); return { id: oficina.agregarReferencia({ url: b.url, nota: b.nota }).id }; },
   'POST /api/referencias/:id/estudiar': (id) => { oficina.estudiar(pedirRef(id)).catch(() => {}); },
   'GET /api/referencias/:id': (id) => ({ informe: leer(carpeta('referencias', pedirRef(id).id, 'informe.md')) }),
+  'POST /api/cuentas': async (_, b) => ({ id: cuentas.agregarCuenta(b).id }),
+  'POST /api/cuentas/:id/actualizar': (id) => { const c = pedirCuenta(id); if (c.fase) throw new Error('Nico ya está con esa cuenta.'); cuentas.estudiarCuenta(c); },
+  'GET /api/cuentas/:id': (id) => { const c = pedirCuenta(id); return { videos: cuentas.videosDe(c).map(({ descripcion, portada, ...v }) => v), informe: leer(path.join(cuentas.dirCuenta(c), 'informe.md')) }; },
+  'POST /api/series': async (_, b) => ({ id: series.crearSerie(b).id }),
+  'POST /api/series/:id/empezar': (id) => series.empezar(pedirSerie(id)),
+  'POST /api/series/:id/pausar': (id) => series.pausar(pedirSerie(id)),
+  'POST /api/series/:id/mas': (id) => { const s = pedirSerie(id); if (['planeando', 'activa', 'plan'].includes(s.estado)) throw new Error('Termina primero el lote actual.'); series.planear(s); },
+  'POST /api/series/:id/item': (id, b) => series.editarItem(pedirSerie(id), b.n, b),
+  'POST /api/historias': async (_, b) => ({ id: historias.crearHistoria(b).id }),
+  'POST /api/historias/:id/estado': (id, b) => historias.cambiarEstado(pedirHistoria(id), b.accion),
+  'POST /api/historias/:id/decidir': (id, b) => historias.decidir(pedirHistoria(id), b.clave),
+  'POST /api/historias/:id/contar': (id, b) => historias.contarYa(pedirHistoria(id), b.texto),
   'POST /api/reunion': () => oficina.reunion(),
   'POST /api/chat': (_, b) => { if (!String(b.texto || '').trim()) throw new Error('Escribe un mensaje.'); oficina.hablar(b.para, b.texto); },
   'GET /api/ajustes': async () => {
@@ -112,7 +131,7 @@ const servidor = http.createServer(async (req, res) => {
       return responder(res, 200, { id: r.id });
     }
     if (ruta.startsWith('/api/')) {
-      const m = /^\/api\/(producciones|referencias)\/([\w-]+)(\/[a-z]+)?$/.exec(ruta);
+      const m = /^\/api\/(producciones|referencias|cuentas|series|historias)\/([\w-]+)(\/[a-z]+)?$/.exec(ruta);
       const fn = acciones[`${req.method} ${ruta}`] || (m && acciones[`${req.method} /api/${m[1]}/:id${m[3] || ''}`]);
       if (!fn) return responder(res, 404, { error: 'No existe.' });
       const r = await fn(m?.[2], req.method === 'POST' ? await cuerpo(req) : {});
@@ -136,5 +155,7 @@ servidor.listen(PUERTO, '127.0.0.1', () => {
   console.log(`\n  Oficina abierta${DEMO ? ' (MODO DEMO)' : ''}: ${dir}\n  Para cerrarla pulsa Ctrl+C.\n`);
   if (process.argv.includes('--abrir') && process.platform === 'win32') spawn('explorer.exe', [dir], { detached: true, stdio: 'ignore' }).unref();
 });
+setInterval(() => { try { series.avanzar(); } catch (e) { console.error('Series:', e.message); } }, 3000);
+setInterval(() => historias.vigilar().catch((e) => console.error('Historias:', e.message)), DEMO ? 3000 : 60000);
 setInterval(() => prod.comprobarEnvios().catch(() => {}), 60000);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { guardar(); process.exit(0); });

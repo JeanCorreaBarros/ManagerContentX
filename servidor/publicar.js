@@ -53,6 +53,26 @@ export async function consultar({ request_id, job_id }) {
   const q = job_id ? `job_id=${encodeURIComponent(job_id)}` : `request_id=${encodeURIComponent(request_id)}`;
   return pedir(`/uploadposts/status?${q}`);
 }
+/** Comentarios de un video propio, con paginas. */
+export async function comentarios(red, envio) {
+  const r = []; let sigue;
+  for (let i = 0; i < 40; i++) {
+    const q = new URLSearchParams({ platform: red, user: UPLOAD_POST.usuario, limit: '100' });
+    if (envio.post_id) q.set('post_id', envio.post_id); else q.set('post_url', envio.url);
+    if (sigue) q.set('after', sigue);
+    const x = await pedir(`/uploadposts/comments?${q}`);
+    for (const c of x.comments || []) if (c.text) r.push({ red, id: String(c.id), usuario: String(c.user?.id || c.user?.username || c.username || c.id), texto: String(c.text).slice(0, 1000), t: c.timestamp || null });
+    sigue = x.pagination?.next_cursor;
+    if (!sigue || !(x.comments || []).length) break;
+  }
+  return r;
+}
+/** Datos publicos de otra cuenta profesional de Instagram (Business Discovery, via oficial). */
+export function descubrirInstagram(usuario, cursor) {
+  const q = new URLSearchParams({ profile: UPLOAD_POST.usuario, username: usuario, media_limit: '50' });
+  if (cursor) q.set('after', cursor);
+  return pedir(`/uploadposts/instagram/business-discovery?${q}`);
+}
 export async function metricas(redes) {
   const q = new URLSearchParams({ platforms: redes.join(',') });
   if (UPLOAD_POST.paginaFacebook) q.set('page_id', UPLOAD_POST.paginaFacebook);

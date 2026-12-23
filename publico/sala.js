@@ -45,6 +45,7 @@ export const PUESTOS = {
   disenador:  { silla: [1, 6], mira: 'SE', visita: [3, 6] },
   miniaturas: { silla: [1, 9], mira: 'SE', visita: [3, 9] },
   lider:      { silla: [6, 5], mira: 'SW', visita: [6, 7] },
+  comunidad:  { silla: [4, 8], mira: 'SW', visita: [4, 10] },
   animador:   { silla: [10, 5], mira: 'SW', visita: [10, 7] },
 };
 const MESAS = [];
@@ -115,10 +116,12 @@ function construir() {
   silla(6, 5, 'SW', '#d9344f'); mesaSW(5, 6, 3, '#6d3b2a', (g) => { poli(g, cara('y', 5.95, 6.87, 6, 1.1, 14), '#ffd84a', '#7a5410'); caja(g, 5.2, 6.35, 28, 0.4, 0.35, 5, '#d9344f'); caja(g, 7.2, 6.3, 28, 0.5, 0.4, 3, '#f4f1ea'); caja(g, 7.28, 6.36, 31, 0.34, 0.28, 2, '#4bb4e6'); });
   // Animacion: puesto doble
   silla(10, 5, 'SW', '#3b7dd8'); mesaSW(9, 6, 3, '#3a3f52', (g) => { pantalla(g, 'y', 9.15, 6.35, 28, 0.85, 19, '#5a6480'); pantalla(g, 'y', 10.95, 6.35, 28, 0.85, 19, '#5a6480'); caja(g, 10.2, 6.5, 28, 0.5, 0.25, 2, '#d8dbe2'); });
+  // Comunidad: movil gigante y burbujas de comentarios
+  silla(4, 8, 'SW', '#23a7a0'); mesaSW(4, 9, 2, '#d8dbe2', (g) => { caja(g, 5.35, 9.35, 28, 0.42, 0.12, 24, '#23242e'); poli(g, cara('y', 5.39, 9.47, 31, 0.34, 18), '#ff7f97'); caja(g, 4.2, 9.35, 28, 0.45, 0.35, 3, '#23a7a0'); });
   // Zona de descanso
-  ocupa([6, 9], [7, 9], [8, 9]);
-  mueble(7.5, 9.4, (g) => { caja(g, 6, 9.1, 0, 3, 0.8, 12, '#1f8f9a'); caja(g, 6, 9.72, 12, 3, 0.2, 14, '#1f8f9a'); caja(g, 6, 9.1, 12, 0.2, 0.7, 9, '#1f8f9a'); caja(g, 8.8, 9.1, 12, 0.2, 0.7, 9, '#1f8f9a'); });
-  planta(12, 0); planta(0, 0); planta(4, 10, 0.9); planta(12, 4);
+  ocupa([7, 9], [8, 9]);
+  mueble(8, 9.4, (g) => { caja(g, 7, 9.1, 0, 2, 0.8, 12, '#1f8f9a'); caja(g, 7, 9.72, 12, 2, 0.2, 14, '#1f8f9a'); caja(g, 7, 9.1, 12, 0.2, 0.7, 9, '#1f8f9a'); caja(g, 8.8, 9.1, 12, 0.2, 0.7, 9, '#1f8f9a'); });
+  planta(12, 0); planta(0, 0); planta(2, 10, 0.9); planta(12, 4);
 }
 
 function fondo() {

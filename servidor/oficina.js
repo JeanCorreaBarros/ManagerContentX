@@ -8,6 +8,9 @@ import { trabajar, conversar, tool, z, texto } from './motor.js';
 import { fotogramas } from './medios.js';
 import * as publicar from './publicar.js';
 import * as prod from './produccion.js';
+import { agregarCuenta } from './cuentas.js';
+import { crearSerie } from './series.js';
+import { crearHistoria } from './historias.js';
 
 // ---------- Referencias ----------
 export function agregarReferencia({ url = '', nombre = '', nota = '' }) {
@@ -52,7 +55,7 @@ export async function reunion() {
     fs.writeFileSync(path.join(cwd, 'metricas.json'), JSON.stringify({ fecha: new Date().toISOString(), datos, publicados: estado.producciones.filter((p) => Object.keys(p.envios).length).map((p) => ({ id: p.id, titulo: p.titulo, formato: p.formato, duracion: p.duracionReal, envios: p.envios })) }, null, 2));
     await trabajar('analista', { tarea: 'Analiza los resultados', cwd, escribir: [cwd], paso: 'aprendizajes', turnosMax: 40,
       prompt: `Lee metricas.json, el aprendizajes.md anterior si existe, los guiones de los videos publicados (en ${carpeta('producciones')}) y las referencias con estadísticas o informes (en ${carpeta('referencias')}). Actualiza aprendizajes.md (máx. 500 palabras): qué funciona, qué no, por qué lo crees y con qué dato, y 3 experimentos para los próximos videos. Con pocos videos no saques conclusiones firmes: dilo.` });
-    const lineas = await Promise.all(['guionista', 'disenador', 'miniaturas', 'animador', 'publicador'].map(async (id) => {
+    const lineas = await Promise.all(['guionista', 'disenador', 'miniaturas', 'animador', 'publicador', 'comunidad'].map(async (id) => {
       const r = await trabajar(id, { tarea: 'Reunión de aprendizaje', con: 'analista', cwd, paso: 'acuerdo', prompt: 'Lee aprendizajes.md. Desde tu especialidad, ¿qué cambio concreto harás en el próximo video?',
         esquema: { type: 'object', additionalProperties: false, required: ['compromiso'], properties: { compromiso: { type: 'string', description: 'Una frase, máx. 140 caracteres' } } } });
       decir(id, r.compromiso === undefined ? 'De acuerdo.' : r.compromiso, 'analista');
@@ -75,12 +78,15 @@ export async function hablar(id, mensaje) {
   const extra = id !== 'lider' ? [] : [
     tool('proponer_video', 'Añade un video a la lista de propuestas. El dueño lo ve y pulsa Empezar.', { idea: z.string().min(10), formato: z.enum(['corto', 'largo']), duracion: z.number().optional(), redes: z.array(z.enum(['youtube', 'instagram', 'tiktok', 'facebook'])).optional() },
       async (a) => { if (++nuevas > 10) return texto('Máximo 10 propuestas por mensaje.'); const p = prod.crear({ ...a, empezar: false }); anotar('lider', `🗒️ Propone: ${p.titulo}`); return texto('Propuesta añadida.'); }),
+    tool('estudiar_cuenta', 'Lee todos los videos de una cuenta de TikTok, YouTube o Instagram y pide a Nico que la estudie. Tarda unos minutos.', { url: z.string(), nota: z.string().optional() }, async (a) => { try { return texto(`En marcha. id: ${agregarCuenta(a).id}`); } catch (e) { return texto(`Error: ${e.message}`); } }),
+    tool('crear_serie', 'Planea una serie de videos en orden a partir de una cuenta ya estudiada. El dueño revisa el plan en Series y pulsa Empezar.', { cuenta: z.string().describe('id de la cuenta'), cantidad: z.number().int().min(1).max(30).default(10), orden: z.enum(['mejores', 'antiguos', 'recientes']).describe('mejores = más vistos; antiguos = desde el primer video de la cuenta'), formato: z.enum(['corto', 'largo']).default('corto'), dias: z.array(z.number().int().min(0).max(6)).optional().describe('0 = domingo'), horas: z.array(z.string()).optional().describe('HH:mm'), nota: z.string().optional() }, async (a) => { if (nuevas++) return texto('Solo una serie por mensaje.'); try { crearSerie(a); return texto('Planeando la serie.'); } catch (e) { return texto(`Error: ${e.message}`); } }),
+    tool('crear_historia', 'Empieza una historia por partes en la que el público vota en los comentarios cómo sigue. Produce la parte 1; el dueño la aprueba antes de publicar.', { nombre: z.string().max(60), premisa: z.string().min(15), cuenta: z.string().optional().describe('id de una cuenta estudiada que sirve de guía'), opciones: z.number().int().min(2).max(4).default(3), horasVoto: z.number().int().min(1).max(168).default(24), estilo: z.enum(['3d', '2d']).default('3d') }, async (a) => { if (nuevas++) return texto('Solo una por mensaje.'); try { crearHistoria(a); return texto('Parte 1 en marcha.'); } catch (e) { return texto(`Error: ${e.message}`); } }),
     tool('guardar_perfil', 'Reemplaza perfil-canal.md (nicho, público, tono, idioma, voz, metas). Solo con datos que haya dado el dueño.', { contenido: z.string().min(20).max(6000) },
       async (a) => { fs.writeFileSync(path.join(CONTENIDO, 'perfil-canal.md'), a.contenido); cambio(); return texto('Perfil guardado.'); }),
   ];
   try {
     const r = await conversar(id, { cwd: CONTENIDO, extra,
-      prompt: `Conversación con el dueño del canal en el chat de la oficina.\n${historia ? `Mensajes anteriores:\n${historia}\n` : ''}\nTrabajo actual:\n${trabajo || '(nada todavía)'}\n\nMensaje nuevo del dueño: """${mensaje}"""\n\nResponde breve y natural, sin formato Markdown.${id === 'lider' ? ' Si pide videos o un plan, usa proponer_video por cada uno, con ideas originales y específicas, y dile que pulse Empezar en Producciones. Si te cuenta de qué va su canal, usa guardar_perfil. Si le falta definir el nicho, pregúntaselo. No puedes publicar: solo él aprueba.' : ' Si te pide encargar un trabajo, dile que se lo pida a Clara.'}` });
+      prompt: `Conversación con el dueño del canal en el chat de la oficina.\n${historia ? `Mensajes anteriores:\n${historia}\n` : ''}\nTrabajo actual:\n${trabajo || '(nada todavía)'}\nCuentas: ${estado.cuentas.map((c) => `${c.id} (${c.nombre}, ${c.total} videos, ${c.informe ? 'estudiada' : c.fase || c.error || 'sin estudiar'})`).join('; ') || 'ninguna'}\nSeries: ${estado.series.map((s) => `${s.nombre} [${s.estado}, ${s.items.length} videos]`).join('; ') || 'ninguna'}\n\nMensaje nuevo del dueño: """${mensaje}"""\n\nResponde breve y natural, sin formato Markdown.${id === 'lider' ? ' Si pide videos o un plan, usa proponer_video por cada uno, con ideas originales y específicas, y dile que pulse Empezar en Producciones. Si pasa el enlace de una cuenta, usa estudiar_cuenta. Si pide videos a partir de una cuenta ya estudiada, usa crear_serie. Si quiere una historia por partes con votación, propón nombre y premisa, y cuando los acepte usa crear_historia. Si te cuenta de qué va su canal, usa guardar_perfil. Si le falta definir el nicho, pregúntaselo. No puedes publicar: solo él aprueba.' : ' Si te pide encargar un trabajo, dile que se lo pida a Clara.'}` });
     chat(id, r); decir(id, r);
   } catch (e) { chat(id, `No pude responder: ${e.message}`); }
 }
