@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { spawn } from 'node:child_process';
-import { RAIZ, CONTENIDO, PUERTO, DEMO, ZONA, UPLOAD_POST, carpeta, dentroDe } from './config.js';
+import { RAIZ, CONTENIDO, PUERTO, DEMO, ZONA, carpeta, dentroDe } from './config.js';
 import { EQUIPO } from './equipo.js';
 import { estado, bus, buscar, cambio, guardar } from './estado.js';
 import { perfilCanal } from './motor.js';
 import * as prod from './produccion.js';
 import * as oficina from './oficina.js';
 import * as publicar from './publicar.js';
+import * as uplika from './uplika.js';
 import * as cuentas from './cuentas.js';
 import { conexion } from './claude.js';
 import * as series from './series.js';
@@ -66,7 +67,9 @@ const acciones = {
     const p = pedirProd(id);
     const envio = prod.aprobar(p, b.redes);
     envio.catch((e) => { if (p.estado === 'publicando') { p.estado = 'esperando_aprobacion'; p.error = e.message; cambio(); } });
-    await Promise.race([envio, new Promise((r) => setTimeout(r, 300))]);
+    // Responde cuando empieza el envio, para que cualquier aviso previo llegue a la pantalla.
+    const antes = p.estado; let t;
+    await Promise.race([envio, new Promise((r) => { t = setInterval(() => p.estado !== antes && r(), 50); })]).finally(() => clearInterval(t));
   },
   'GET /api/producciones/:id': (id) => {
     const p = pedirProd(id), d = prod.dirDe(p);
@@ -94,10 +97,13 @@ const acciones = {
   'POST /api/reunion': () => oficina.reunion(),
   'POST /api/chat': (_, b) => { if (!String(b.texto || '').trim()) throw new Error('Escribe un mensaje.'); oficina.hablar(b.para, b.texto); },
   'GET /api/ajustes': async () => {
-    let red = { conectado: publicar.conectado(), falta: [!UPLOAD_POST.clave && 'UPLOAD_POST_API_KEY', !UPLOAD_POST.usuario && 'UPLOAD_POST_USER'].filter(Boolean) };
-    if (red.conectado) { try { red.plan = (await publicar.cuenta()).plan; } catch (e) { red = { conectado: false, error: e.message }; } }
-    return { red, claude: DEMO ? null : await conexion(), perfil: perfilCanal(), carpeta: CONTENIDO, musica: fs.readdirSync(carpeta('musica')).filter((f) => /\.(mp3|m4a|wav|ogg)$/i.test(f)) };
+    return { claude: DEMO ? null : await conexion(), perfil: perfilCanal(), carpeta: CONTENIDO, musica: fs.readdirSync(carpeta('musica')).filter((f) => /\.(mp3|m4a|wav|ogg)$/i.test(f)) };
   },
+  'GET /api/uplika': () => publicar.resumen(),
+  'GET /api/uplika/tiktok': async () => ({ niveles: publicar.conectado() ? await publicar.privacidadTikTok() : [] }),
+  'POST /api/uplika/conectar': async () => ({ url: await uplika.conectar() }),
+  'POST /api/uplika/desconectar': async () => uplika.desconectar(),
+  'POST /api/uplika/elegir': (_, b) => uplika.elegir(String(b.red), String(b.id)),
   'POST /api/perfil': async (_, b) => { fs.writeFileSync(path.join(CONTENIDO, 'perfil-canal.md'), String(b.texto || '').slice(0, 8000)); },
   'GET /api/aprendizajes': () => ({ texto: leer(carpeta('aprendizajes', 'aprendizajes.md')) }),
   'POST /api/abrir-carpeta': async (_, b) => {
@@ -130,6 +136,10 @@ const servidor = http.createServer(async (req, res) => {
       await pipeline(req, fs.createWriteStream(destino));
       oficina.prepararArchivo(r, destino);
       return responder(res, 200, { id: r.id });
+    }
+    if (ruta === '/uplika/vuelta' && req.method === 'GET') {
+      let error = ''; try { await uplika.volver(url.searchParams); } catch (e) { error = e.message; }
+      res.writeHead(302, { Location: `/#uplika${error ? `=${encodeURIComponent(error)}` : ''}`, 'Referrer-Policy': 'no-referrer' }); return res.end();
     }
     if (ruta.startsWith('/api/')) {
       const m = /^\/api\/(producciones|referencias|cuentas|series|historias)\/([\w-]+)(\/[a-z]+)?$/.exec(ruta);

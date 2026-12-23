@@ -62,7 +62,7 @@ export function iniciar(p) {
 }
 export function detener(p) { controles.get(p.id)?.abort(); }
 export function descartar(p) {
-  if (p.estado === 'publicando' || Object.values(p.envios).some((e) => e.estado !== 'error')) throw new Error('Ya se envió a una red; gestiónala desde Upload-Post.');
+  if (p.estado === 'publicando' || Object.values(p.envios).some((e) => e.estado !== 'error')) throw new Error('Ya se envió a una red; gestiónala desde Uplika.');
   p.estado = 'descartada'; detener(p); cambio();
 }
 
@@ -261,11 +261,16 @@ export async function aprobar(p, redes) {
   if (!elegidas.length) throw new Error('Elige al menos una red.');
   for (const r of elegidas) {
     const mal = revisarRed(r, redes[r]); if (mal) throw new Error(mal);
-    if (redes[r].fecha && aUtc(redes[r].fecha, ZONA) < Date.now() + 5 * 60000) throw new Error(`${r}: esa fecha ya pasó. Elige otra o marca «Publicar ya».`);
+    if (redes[r].fecha && aUtc(redes[r].fecha, ZONA) < Date.now() + 15 * 60000) throw new Error(`${r}: elige una fecha al menos 15 minutos después de ahora o marca «Publicar ya».`);
+  }
+  if (publicar.conectado()) {
+    const antes = p.estado;
+    await publicar.comprobar(Object.fromEntries(elegidas.map((r) => [r, redes[r]])), { duracion: p.duracionReal });
+    if (p.estado !== antes || elegidas.some((r) => p.envios[r] && p.envios[r].estado !== 'error')) throw new Error('Ya se está enviando.'); // dos clics seguidos
   }
   p.estado = 'publicando';
   const dir = dirDe(p), plan = leerJson(p, 'publicacion.json');
-  for (const r of elegidas) { const { titulo, descripcion, hashtags, fecha } = redes[r]; plan.redes[r] = { titulo, descripcion, hashtags, fecha }; }
+  for (const r of elegidas) { const { titulo, descripcion, hashtags, fecha, privacidad } = redes[r]; plan.redes[r] = { titulo, descripcion, hashtags, fecha, ...(r === 'tiktok' && privacidad && { privacidad: String(privacidad) }) }; }
   fs.writeFileSync(path.join(dir, 'publicacion.json'), JSON.stringify(plan, null, 2));
   p.calendario = Object.fromEntries(p.redes.filter((r) => elegidas.includes(r) || p.envios[r]).map((r) => [r, plan.redes[r].fecha || ahoraEn(ZONA)]));
   cambio();
@@ -279,13 +284,14 @@ export async function aprobar(p, redes) {
   }
   if (!publicar.conectado()) {
     p.estado = 'lista';
-    decir('publicador', DEMO ? 'Modo demo: guardado, pero sin publicar nada.' : 'Todo guardado en 06-listos. Falta conectar Upload-Post para publicarlo.');
+    decir('publicador', DEMO ? 'Modo demo: guardado, pero sin publicar nada.' : 'Todo guardado en 06-listos. Falta conectar Uplika en Cuentas para publicarlo.');
   } else {
     for (const r of elegidas) {
-      // Si el intento anterior quedó en duda, se repite con la misma clave para que Upload-Post no lo duplique.
-      const clave = p.envios[r]?.clave || randomUUID();
+      // Si el intento anterior quedó en duda, la misma clave permite encontrarlo en Uplika y no duplicarlo.
+      const previa = p.envios[r]?.clave, clave = previa || randomUUID();
+      p.envios[r] = { estado: 'enviando', clave }; cambio();
       try {
-        const x = await publicar.publicarEn(r, plan.redes[r], { dir, formato: p.formato, duracion: p.duracionReal, clave });
+        const x = await publicar.publicarEn(r, plan.redes[r], { dir, formato: p.formato, duracion: p.duracionReal, clave, reintento: Boolean(previa), cuando: plan.redes[r].fecha && aUtc(plan.redes[r].fecha, ZONA) });
         p.envios[r] = { ...x, estado: plan.redes[r].fecha ? 'programado' : 'procesando', fecha: plan.redes[r].fecha };
         decir('publicador', `${r}: ${plan.redes[r].fecha ? `programado para ${plan.redes[r].fecha.replace('T', ' ')}` : 'enviado'}.`);
       } catch (e) { p.envios[r] = { estado: 'error', error: e.message, ...(e.dudoso && { clave }) }; anotar('publicador', `⚠️ ${r}: ${e.message}`); }
@@ -302,11 +308,10 @@ export async function comprobarEnvios() {
   for (const p of estado.producciones) for (const [r, e] of Object.entries(p.envios || {})) {
     if (!['procesando', 'programado'].includes(e.estado) || (e.fecha && aUtc(e.fecha, ZONA) > Date.now())) continue;
     try {
-      const s = await publicar.consultar(e);
-      const x = (s.results || []).find((y) => y.platform === r);
+      const x = await publicar.consultar(e);
       if (!x) continue;
-      Object.assign(e, x.success ? { estado: 'publicado', url: x.post_url, post_id: x.platform_post_id, publicado: Date.parse(x.upload_timestamp) || Date.now() } : { estado: 'error', error: x.message });
-      if (!x.success) { p.estado = 'esperando_aprobacion'; p.error = `${r} rechazó el video: ${x.message}`; }
+      Object.assign(e, x);
+      if (x.estado === 'error') { p.estado = 'esperando_aprobacion'; p.error = `${r}: ${x.error}`; }
       cambio();
     } catch (err) { console.warn(`Estado de ${p.id}/${r}: ${err.message}`); }
   }

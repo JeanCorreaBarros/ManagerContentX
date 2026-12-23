@@ -48,8 +48,8 @@ export async function reunion() {
   if (reunidos) throw new Error('El equipo ya está reunido.');
   const cwd = carpeta('aprendizajes');
   const datos = {};
-  if (publicar.conectado()) for (const r of REDES) { try { Object.assign(datos, await publicar.metricas([r])); } catch (e) { datos[r] = { error: e.message }; } }
-  else if (!estado.referencias.length && !process.argv.includes('--demo')) throw new Error('Aún no hay datos. Conecta Upload-Post o sube en Referencias capturas de tus estadísticas.');
+  if (publicar.conectado()) for (const p of estado.producciones.slice(0, 20)) for (const [r, e] of Object.entries(p.envios)) if (e.estado === 'publicado') { try { datos[`${p.id}/${r}`] = await publicar.metricas(e); } catch (x) { datos[`${p.id}/${r}`] = { error: x.message }; } }
+  else if (!estado.referencias.length && !process.argv.includes('--demo')) throw new Error('Aún no hay datos. Conecta Uplika en Cuentas o sube en Referencias capturas de tus estadísticas.');
   reunidos = true;
   (async () => {
     fs.writeFileSync(path.join(cwd, 'metricas.json'), JSON.stringify({ fecha: new Date().toISOString(), datos, publicados: estado.producciones.filter((p) => Object.keys(p.envios).length).map((p) => ({ id: p.id, titulo: p.titulo, formato: p.formato, duracion: p.duracionReal, envios: p.envios })) }, null, 2));

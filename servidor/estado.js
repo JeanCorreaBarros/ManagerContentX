@@ -22,9 +22,10 @@ export const estado = {
 for (const p of estado.producciones) {
   if (['en_curso', 'publicando'].includes(p.estado)) {
     p.error = p.estado === 'publicando'
-      ? 'El programa se cerró mientras se enviaba. Revisa en Upload-Post qué redes llegaron a salir antes de reintentar.'
+      ? 'El programa se cerró mientras se enviaba. Revisa en Uplika qué redes llegaron a salir antes de reintentar.'
       : 'El programa se cerró a mitad del trabajo. Puedes continuar donde quedó.';
-    p.estado = 'pausada';
+    p.estado = p.estado === 'publicando' ? 'esperando_aprobacion' : 'pausada';
+    for (const e of Object.values(p.envios || {})) if (e.estado === 'enviando') Object.assign(e, { estado: 'error', error: 'Se cortó durante el envío.' });
   }
   for (const k in p.pasos) if (p.pasos[k] === 'en_curso') p.pasos[k] = 'pendiente';
 }

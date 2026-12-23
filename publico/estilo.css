@@ -104,3 +104,7 @@ summary{cursor:pointer;font:400 18px var(--pixel)}
 a{color:var(--mar)}
 #botones{overflow-x:auto;scrollbar-width:thin;min-width:0}
 #hablar{min-width:260px}
+.redes{display:grid}
+.redes>div{display:grid;grid-template-columns:90px 1fr auto;gap:10px;align-items:center;border-top:1px solid #e3e9ec;padding:8px 0;min-width:0}
+.redes>div>span:nth-child(2){overflow-wrap:anywhere}
+a.boton{color:var(--tinta);text-decoration:none;display:inline-block}

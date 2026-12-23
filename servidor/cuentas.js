@@ -7,7 +7,7 @@ import { RAIZ, carpeta } from './config.js';
 import { estado, cambio, anotar, chat, decir } from './estado.js';
 import { trabajar } from './motor.js';
 import { ejecutar } from './medios.js';
-import * as publicar from './publicar.js';
+import { UPLOAD_POST } from './config.js';
 
 const local = path.join(RAIZ, 'herramientas', process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 const YTDLP = fs.existsSync(local) ? local : 'yt-dlp';
@@ -78,10 +78,10 @@ async function listar(c, avance) {
     c.nombre = r.find((x) => x.value)?.value[0].playlist_uploader || c.usuario;
     return l;
   }
-  if (!publicar.conectado()) throw new Error('Instagram no deja leer cuentas sin permiso. Conecta Upload-Post con tu Instagram profesional en .env, o sube capturas y videos en Referencias.');
+  if (!UPLOAD_POST.clave || !UPLOAD_POST.usuario) throw new Error('Instagram no deja leer cuentas ajenas, y Uplika tampoco ofrece esa función. Sube capturas y videos de esa cuenta en Referencias.');
   const items = []; let cursor;
   for (let i = 0; i < 60; i++) {
-    const r = await publicar.descubrirInstagram(c.usuario, cursor);
+    const r = await descubrirInstagram(c.usuario, cursor);
     c.nombre = r.account?.name || c.usuario; c.seguidores = num(r.account?.followers_count);
     items.push(...(r.items || [])); avance(items.length);
     if (!(cursor = r.next_cursor)) break;
@@ -91,6 +91,14 @@ async function listar(c, avance) {
   return v;
 }
 
+/** Opcional: lee otra cuenta profesional de Instagram con Upload-Post. No publica nada. */
+async function descubrirInstagram(usuario, cursor) {
+  const q = new URLSearchParams({ profile: UPLOAD_POST.usuario, username: usuario, media_limit: '50', ...(cursor && { after: cursor }) });
+  const r = await fetch(`https://api.upload-post.com/api/uploadposts/instagram/business-discovery?${q}`, { headers: { Authorization: `Apikey ${UPLOAD_POST.clave}` }, signal: AbortSignal.timeout(30000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success === false) throw new Error(`Instagram (${r.status}): ${j.message || j.error || 'no respondió'}`);
+  return j;
+}
 export function limpiarSubtitulos(t) {
   const l = [];
   for (let x of t.replace(/\r/g, '').split('\n')) {

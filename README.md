@@ -6,10 +6,10 @@ Tu oficina de agentes de Claude para YouTube, Shorts, Instagram Reels, TikTok y 
 
 1. Doble clic en **DEMO.bat** para ver al equipo trabajar sin gastar nada (respuestas de ejemplo; voz y video reales).
 2. Abre **CONECTAR-CLAUDE.bat** y entra con tu cuenta de Claude. Solo hace falta una vez. La oficina usa siempre tu cuenta, nunca una clave de API.
-3. Copia `.env.example` como `.env` (INICIAR.bat lo hace por ti) y ábrelo con el Bloc de notas:
-   - `UPLOAD_POST_API_KEY` y `UPLOAD_POST_USER`: de https://app.upload-post.com, después de conectar allí tus redes.
+3. Los ajustes están en el archivo `.env` (INICIAR.bat lo crea). No necesita claves.
 4. Doble clic en **INICIAR.bat**. Se abre http://localhost:4317.
-5. En **Ajustes**, completa el perfil de tu canal. Luego pulsa **Nueva idea** o pídele un plan a Clara.
+5. En **Cuentas**, pulsa **Conectar Uplika**, autoriza en su página y enlaza tus redes.
+6. En **Ajustes**, completa el perfil de tu canal. Luego pulsa **Nueva idea** o pídele un plan a Clara.
 
 Necesita Node.js 21 o superior, ffmpeg y Chrome o Edge. No subas `.env` a ningún sitio.
 
@@ -36,7 +36,7 @@ Voz, diseño y textos se hacen a la vez. Puedes tener varios videos en marcha.
 En **Cuentas**, pega el enlace de un perfil. Nico lee la lista de videos (hasta 3000) con vistas, likes y fechas, mira las portadas, lee lo que se dice en los más vistos cuando hay subtítulos y escribe un informe.
 
 - **TikTok y YouTube:** usan [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases). Descarga `yt-dlp.exe` y ponlo en `herramientas/`. No se descargan los videos ajenos. TikTok limita las lecturas: una cuenta grande tarda varios minutos y puede quedar incompleta; la oficina te avisa.
-- **Instagram:** necesita Upload-Post conectado a tu Instagram profesional, y que la otra cuenta también sea profesional. Si no, sube capturas o videos en Referencias.
+- **Instagram:** no deja leer cuentas ajenas y Uplika tampoco lo ofrece. Sube capturas o videos en Referencias. Como opción, un perfil de Upload-Post en `.env` permite leer cuentas profesionales.
 
 ## Series e historias por partes
 
@@ -44,7 +44,20 @@ En **Cuentas**, pega el enlace de un perfil. Nico lee la lista de videos (hasta 
 
 **Historia por partes:** cada video termina con 2 a 4 opciones y pide comentar la letra. Al publicarse, Sol revisa los comentarios cada media hora. Cuando cierra la votación (24 h si no lo cambias), cuenta un voto por persona en cada red y el equipo prepara la parte siguiente con la opción ganadora. Tú la apruebas antes de publicarla. Si hay empate, no hay votos o alguna red falla, decides tú. También puedes pegar los comentarios a mano.
 
-Para leer comentarios, conecta tus redes en Upload-Post con ese permiso. En TikTok y YouTube puede que tengas que volver a conectar la cuenta.
+Sol lee los comentarios de YouTube, Instagram y Facebook. TikTok no permite leerlos: pega los suyos a mano si quieres que cuenten.
+
+## Publicar con Uplika
+
+La oficina se conecta con [Uplika](https://uplika.com) por su conector oficial (MCP). Autorizas en tu navegador y el permiso queda en `datos/uplika.json`, que no se sube a GitHub y que los agentes no pueden leer.
+
+- Las redes se enlazan en la página de Uplika. En **Cuentas** ves cuáles están listas y eliges con cuál publicar si tienes varias.
+- En TikTok, tú eliges en cada video quién puede verlo. Es una norma de TikTok.
+- Facebook solo admite páginas y videos de hasta 90 segundos.
+- Uplika anuncia un plan gratis con límite mensual de publicaciones. Mira sus condiciones actuales: cada red cuenta como una publicación aparte.
+
+## La oficina
+
+Cada especialidad tiene su área. Cuando no hay trabajo, el equipo descansa en el sofá, come, toma café o juega. Si llega un encargo, vuelve a su puesto. Estos descansos no gastan nada de tu plan de Claude.
 
 ## Dónde queda todo (`contenido/`)
 
@@ -63,7 +76,7 @@ Para leer comentarios, conecta tus redes en Upload-Post con ese permiso. En TikT
 - La animación se hace por código: 2D ilustrada o 3D con Three.js. No genera video realista. El 3D tarda más en montarse.
 - La voz usa el servicio de Microsoft Edge mediante una librería no oficial: envía allí el texto del guion y puede cambiar. Revisa sus condiciones antes de monetizar.
 - En Referencias, Instagram, TikTok y Facebook suelen bloquear los enlaces: sube capturas o videos. De los videos se analizan imágenes, no el audio.
-- La oficina debe estar abierta para trabajar. Lo ya programado en Upload-Post sale aunque la cierres, pero los votos solo se cuentan con la oficina abierta.
+- La oficina debe estar abierta para trabajar. Lo ya programado en Uplika sale aunque la cierres, pero los votos solo se cuentan con la oficina abierta.
 - YouTube no monetiza contenido repetitivo o producido en serie. Aporta ideas propias.
 
 ## Créditos

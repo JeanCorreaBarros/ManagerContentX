@@ -16,11 +16,10 @@ export const ZONA = e.ZONA_HORARIA || Intl.DateTimeFormat().resolvedOptions().ti
 export const MODELOS = { lider: e.MODELO_LIDER || 'sonnet', equipo: e.MODELO_EQUIPO || 'sonnet' };
 export const TOPE_USD = Number(e.TOPE_USD_POR_TAREA) || 3;
 export const DECLARAR_IA = !/^no$/i.test(e.DECLARAR_IA || 'si');
+// Solo para leer otras cuentas de Instagram. Publicar va siempre por uplika.js.
 export const UPLOAD_POST = {
-  // En modo demo nunca se publica nada real.
   clave: DEMO ? '' : e.UPLOAD_POST_API_KEY || '',
   usuario: e.UPLOAD_POST_USER || '',
-  paginaFacebook: e.FACEBOOK_PAGE_ID || '',
 };
 export const REDES = ['youtube', 'instagram', 'tiktok', 'facebook'];
 export const CARPETAS = {

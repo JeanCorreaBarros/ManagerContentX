@@ -10,7 +10,7 @@ function h(tipo, props = {}, ...hijos) {
   return e;
 }
 const RED = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook' };
-const ESTADO = { propuesta: 'Propuesta', en_curso: 'En marcha', esperando_aprobacion: 'Espera tu aprobación', publicando: 'Enviando', publicada: 'Aprobada y enviada', lista: 'Guardada, sin publicar', pausada: 'En pausa', descartada: 'Descartada', programado: 'Programado', procesando: 'Procesando', publicado: 'Publicado', error: 'Falló', previsto: 'Previsto' };
+const ESTADO = { propuesta: 'Propuesta', en_curso: 'En marcha', esperando_aprobacion: 'Espera tu aprobación', publicando: 'Enviando', publicada: 'Aprobada y enviada', lista: 'Guardada, sin publicar', pausada: 'En pausa', descartada: 'Descartada', programado: 'Programado', enviando: 'Enviando', procesando: 'Procesando', publicado: 'Publicado', error: 'Falló', previsto: 'Previsto' };
 let E, equipo = [], PASOS = {}, info = {}, sala;
 const nombre = (id) => equipo.find((a) => a.id === id)?.nombre || id;
 const pendientes = () => E.producciones.filter((p) => p.estado === 'esperando_aprobacion');
@@ -129,13 +129,19 @@ async function verMaterial(p) {
 }
 const revisiones = (p) => p.revisiones.length > 0 && h('details.hoja', {}, h('summary', {}, `Revisiones del equipo (${p.revisiones.length})`), p.revisiones.map((r) => h('div', {}, h('strong', {}, `${nombre(r.de)} a ${nombre(r.para)}: `), r.comentario, r.cambios.length > 0 && h('ul', { style: 'padding-left:20px' }, r.cambios.map((c) => h('li', {}, c))))));
 
+const NIVEL = { PUBLIC_TO_EVERYONE: 'Todo el mundo', MUTUAL_FOLLOW_FRIENDS: 'Amigos', FOLLOWER_OF_CREATOR: 'Mis seguidores', SELF_ONLY: 'Solo yo' };
 async function verAprobar(id) {
   const l = pendientes(), p = id ? E.producciones.find((x) => x.id === id) : l[0];
   if (!p) return abrir('aprobar', 'Aprobar', 'media', () => h('div.hoja', {}, h('p', {}, 'No hay nada esperando tu aprobación. Clara te avisará en cuanto haya un video listo.')));
   const d = await api('GET', `/api/producciones/${p.id}`);
   const redes = p.redes.filter((r) => d.publicacion?.redes?.[r] && !(p.envios[r] && p.envios[r].estado !== 'error'));
   const datos = Object.fromEntries(redes.map((r) => [r, { ...d.publicacion.redes[r], activa: true, ya: false }]));
-  let ver = redes[0];
+  let ver = redes[0], niveles = [];
+  if (info.conectado) {
+    await cargarUplika(); // las redes sin cuenta enlazada empiezan desmarcadas
+    for (const r of redes) if (uplika.redes && !uplika.redes[r].elegida) { datos[r].activa = false; datos[r].falta = true; }
+    if (datos.tiktok?.activa) { datos.tiktok.privacidad = ''; niveles = (await api('GET', '/api/uplika/tiktok').catch(() => ({ niveles: [] }))).niveles; }
+  }
   cerrar('aprobar');
   // El video se crea una vez para que no se reinicie al editar los textos.
   const media = h('video', { src: contenido(p, 'video.mp4'), poster: contenido(p, 'miniatura', 'miniatura.jpg'), controls: true, playsInline: true, preload: 'metadata' });
@@ -155,14 +161,16 @@ async function verAprobar(id) {
           x && h('div.pestanas', { role: 'tablist' }, redes.map((r) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(r === ver), onclick: () => { ver = r; refrescar(v); } }, RED[r] + (datos[r].activa ? '' : ' (no)')))),
           x && h('div.hoja', {},
             h('label.marca', {}, h('input', { type: 'checkbox', checked: x.activa, onchange: (e) => { x.activa = e.target.checked; refrescar(v); } }), `Incluir ${RED[ver]}`),
+            x.falta && h('p.nota', {}, `No hay una cuenta de ${RED[ver]} enlazada. Enlázala en Cuentas para publicar ahí.`),
+            ver === 'tiktok' && info.conectado && x.activa && campo('¿Quién puede ver el video en TikTok?', h('select', { onchange: (e) => (x.privacidad = e.target.value) }, h('option', { value: '' }, 'Elige una opción'), niveles.map((n) => h('option', { value: n, selected: n === x.privacidad }, NIVEL[n] || n)))),
             campo('Título', h('input', { value: x.titulo, maxLength: 100, oninput: (e) => (x.titulo = e.target.value) })),
             campo('Descripción', h('textarea', { rows: 4, value: x.descripcion, oninput: (e) => (x.descripcion = e.target.value) })),
             campo('Hashtags, separados por espacios', h('input', { value: x.hashtags.map((t) => `#${t.replace(/^#/, '')}`).join(' '), oninput: (e) => (x.hashtags = e.target.value.split(/[\s,]+/).map((t) => t.replace(/^#/, '')).filter(Boolean)) })),
             campo(`Fecha y hora (${info.zona})`, h('input', { type: 'datetime-local', value: x.fecha || '', disabled: x.ya, onchange: (e) => (x.fecha = e.target.value) })),
             h('label.marca', {}, h('input', { type: 'checkbox', checked: x.ya, onchange: (e) => { x.ya = e.target.checked; refrescar(v); } }), 'Publicar ya, sin programar')),
-          !info.conectado && h('p.nota', {}, info.demo ? 'Modo demo: al aprobar solo se guarda en la carpeta demo.' : 'Upload-Post no está conectado. Al aprobar, el video y sus textos quedan listos en 06-listos para que los subas tú.'),
+          !info.conectado && h('p.nota', {}, info.demo ? 'Modo demo: al aprobar solo se guarda en la carpeta demo.' : 'Uplika no está conectado. Conéctalo en Cuentas para publicar desde aquí. Si apruebas ahora, el video y sus textos quedan en 06-listos para que los subas tú.'),
           h('div', {}, h('button.boton.si', { disabled: !activas.length, onclick: accion(async () => {
-            await api('POST', `/api/producciones/${p.id}/aprobar`, { redes: Object.fromEntries(activas.map((r) => { const { titulo, descripcion, hashtags, fecha, ya } = datos[r]; return [r, { titulo, descripcion, hashtags, fecha: ya ? null : fecha }]; })) });
+            await api('POST', `/api/producciones/${p.id}/aprobar`, { redes: Object.fromEntries(activas.map((r) => { const { titulo, descripcion, hashtags, fecha, ya, privacidad } = datos[r]; return [r, { titulo, descripcion, hashtags, privacidad, fecha: ya ? null : fecha }]; })) });
             cerrar('aprobar'); avisar(info.conectado ? `Aprobado. Gael lo envía a ${lugares}.` : 'Aprobado y guardado en 06-listos.');
           }) }, `${texto} en ${activas.length} ${activas.length === 1 ? 'red' : 'redes'}`)),
           !Object.keys(p.envios).length && h('div.hoja', {}, campo('¿Quieres cambiar algo?', cambios), h('div.fila', {},
@@ -204,7 +212,7 @@ async function verRendimiento() {
   const d = await api('GET', '/api/aprendizajes');
   abrir('rendimiento', 'Rendimiento', 'media', () => [
     h('div.hoja', {}, h('p', {}, 'Nico revisa las métricas y las referencias, explica qué funciona y qué no, y cada especialista se compromete a un cambio. Esos aprendizajes entran en los próximos videos.'), h('div', {}, h('button.boton.sol', { onclick: accion(async () => { await api('POST', '/api/reunion', {}); avisar('El equipo se reúne. Clara avisará en el chat al terminar.'); }) }, 'Reunir al equipo'))),
-    d.texto ? h('pre.hoja', {}, d.texto) : h('p.tenue', {}, 'Todavía no hay aprendizajes. Necesitas videos publicados con Upload-Post o capturas de tus estadísticas en Referencias.')]);
+    d.texto ? h('pre.hoja', {}, d.texto) : h('p.tenue', {}, 'Todavía no hay aprendizajes. Necesitas videos publicados o capturas de tus estadísticas en Referencias.')]);
 }
 async function verAjustes() {
   const a = await api('GET', '/api/ajustes');
@@ -214,8 +222,8 @@ async function verAjustes() {
       h('div.hoja', {}, h('label.campo', {}, 'Perfil del canal (lo leen todos los agentes)', t), h('div', {}, h('button.boton.si', { onclick: accion(async () => { await api('POST', '/api/perfil', { texto: t.value }); avisar('Perfil guardado.'); }) }, 'Guardar perfil'))),
       h('div.hoja', {}, h('h3', {}, 'Conexiones'),
         h('p', {}, h('strong', {}, 'Claude: '), info.demo ? 'no se usa en modo demo.' : a.claude.conectado ? `usa tu cuenta${a.claude.plan ? ` (plan ${a.claude.plan})` : ''}, sin clave de API.` : 'sin conectar. Abre CONECTAR-CLAUDE.bat y entra con tu cuenta.'),
-        h('p', {}, h('strong', {}, 'Upload-Post: '), a.red.conectado ? `conectado (plan ${a.red.plan || 'desconocido'}).` : info.demo ? 'desactivado en modo demo.' : a.red.error || `falta ${a.red.falta.join(' y ')} en el archivo .env. Después, reinicia la oficina.`),
-        h('p.tenue', {}, 'Las claves de Upload-Post se escriben solo en el archivo .env de tu equipo, nunca aquí.')),
+        h('p', {}, h('strong', {}, 'Uplika: '), info.demo ? 'desactivado en modo demo.' : info.conectado ? 'conectado.' : 'sin conectar. Hazlo en Cuentas.'),
+        h('div', {}, h('button.boton', { onclick: verCuentas }, 'Ver mis cuentas'))),
       h('div', {}, h('button.boton', { onclick: accion(() => api('POST', '/api/abrir-carpeta', {})) }, 'Abrir carpeta de contenido'))];
   });
 }
@@ -232,22 +240,49 @@ function verAgente(id) {
     const s = E.agentes[id], i = h('input', { placeholder: `Pregúntale a ${a.nombre}…`, maxLength: 4000, 'aria-label': `Mensaje para ${a.nombre}` });
     return [
       h('div', { className: 'fila', style: 'flex-wrap:nowrap' }, retrato(id), h('div', {}, h('h3', {}, a.puesto), h('p.tenue', {}, a.resumen))),
-      h('p.hoja', {}, s.estado === 'libre' ? 'Libre, esperando encargo.' : s.con ? `${s.tarea}, con ${nombre(s.con)}.` : s.tarea),
+      h('p.hoja', {}, s.estado === 'libre' ? `${sala.haciendo(id) || 'Libre'}, esperando encargo.` : s.con ? `${s.tarea}, con ${nombre(s.con)}.` : s.tarea),
       h('div.hoja', {}, h('h3', {}, 'Lo que va haciendo'), s.registro.length ? h('ul.registro', {}, s.registro.map((r) => h('li', {}, r.texto))) : h('p.tenue', {}, 'Todavía nada hoy.')),
       h('form', { className: 'fila', style: 'flex-wrap:nowrap', onsubmit: accion(async () => { const texto = i.value; await api('POST', '/api/chat', { para: id, texto }); i.value = ''; verChat(); }) }, i, h('button.boton.sol', {}, 'Enviar'))];
-  }, { vivo: () => JSON.stringify(E.agentes[id]) });
+  }, { vivo: () => JSON.stringify([E.agentes[id], sala.haciendo(id)]) });
 }
 
 // ---------- Cuentas que sirven de guia ----------
 const miles = (n) => (n === null || n === undefined ? 'sin dato' : new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 }).format(n));
+let uplika = null; // null: cargando
+async function cargarUplika() {
+  try { uplika = info.demo ? { conectado: false } : await api('GET', '/api/uplika'); } catch (e) { uplika = { conectado: info.conectado, error: e.message }; }
+  info.conectado = uplika.conectado;
+  if (ventanas.get('cuentas')) refrescar(ventanas.get('cuentas'));
+}
+const PANEL_UPLIKA = 'https://uplika.com/dashboard/connections';
+function publicamos() {
+  const u = uplika, cab = h('div.titular', {}, h('h3', {}, 'Dónde publicamos'), u && h(`span.estado${u.conectado ? '.lista' : ''}`, {}, u.conectado ? 'Uplika conectado' : 'Sin conectar'));
+  if (!u) return h('div.hoja', {}, cab, h('p.tenue', {}, 'Buscando tus cuentas…'));
+  if (!u.conectado) return h('div.hoja', {}, cab, u.error && h('p.error', {}, u.error),
+    h('p', {}, 'Conecta Uplika para enlazar tus redes y publicar desde aquí. Se abre su página, entras con tu cuenta y autorizas. No hay que copiar claves.'),
+    info.demo && h('p.nota', {}, 'En modo demo no se enlazan cuentas. Cierra la demo y abre INICIAR.bat.'),
+    h('div', {}, h('button.boton.si', { disabled: info.demo, onclick: accion(async () => { const { url } = await api('POST', '/api/uplika/conectar', {}); location.href = url; }) }, 'Conectar Uplika')));
+  return h('div.hoja', {}, cab, u.error && h('p.error', {}, u.error),
+    u.redes && h('div.redes', {}, Object.entries(RED).map(([red, nombre]) => {
+      const { cuentas, elegida } = u.redes[red], c = cuentas.find((x) => x.id === elegida);
+      return h('div', {}, h('strong', {}, nombre),
+        cuentas.length > 1 ? h('select', { 'aria-label': `Cuenta de ${nombre}`, onchange: (e) => accion(async () => { await api('POST', '/api/uplika/elegir', { red, id: e.target.value }); await cargarUplika(); })() }, !c && h('option', { value: '' }, 'Elige una cuenta'), cuentas.map((x) => h('option', { value: x.id, selected: x.id === elegida }, x.nombre)))
+          : h('span', {}, c ? c.nombre : h('span.tenue', {}, 'Sin enlazar')),
+        c && c.activa ? h(`span.estado${c.aviso ? '' : '.lista'}`, {}, c.aviso || 'Lista') : cuentas.length > 1 && !c ? null : h('a.boton.sol', { href: PANEL_UPLIKA, target: '_blank', rel: 'noreferrer' }, c ? 'Volver a enlazar' : 'Enlazar'));
+    })),
+    h('p.tenue', {}, 'Enlazar abre Uplika en otra pestaña. Elige allí la red, autoriza y vuelve aquí: la cuenta aparece sola.'),
+    h('div.fila', {}, h('button.boton', { onclick: accion(cargarUplika) }, 'Comprobar de nuevo'), h('button.boton', { onclick: accion(async () => { await api('POST', '/api/uplika/desconectar', {}); await cargarUplika(); avisar('Uplika desconectado de la oficina.'); }) }, 'Desconectar Uplika')));
+}
+addEventListener('focus', () => { if (ventanas.get('cuentas') && uplika?.conectado) cargarUplika(); });
 function verCuentas() {
+  cargarUplika();
   abrir('cuentas', 'Cuentas', 'media', () => {
     const f = h('form.hoja', { onsubmit: accion(async () => { await api('POST', '/api/cuentas', { url: f.elements.url.value, nota: f.elements.nota.value }); f.reset(); document.activeElement.blur(); refrescar(ventanas.get('cuentas')); avisar('Nico abre la cuenta y lee todos sus videos.'); }) },
       h('label.campo', {}, 'Enlace del perfil (TikTok, YouTube o Instagram)', h('input', { name: 'url', required: true, placeholder: 'https://www.tiktok.com/@usuario' })),
       h('label.campo', {}, '¿Qué quieres aprender de ella? (opcional)', h('input', { name: 'nota', maxLength: 500 })),
-      h('p.tenue', {}, 'Nico lee la lista completa con vistas y fechas, mira las portadas y lo que se dice en los más vistos. Para Instagram hace falta Upload-Post y que la cuenta sea profesional.'),
+      h('p.tenue', {}, 'Nico lee la lista completa con vistas y fechas, mira las portadas y lo que se dice en los más vistos. Instagram no deja leer cuentas ajenas: sube capturas o videos en Referencias.'),
       h('div', {}, h('button.boton.si', {}, 'Leer y estudiar')));
-    return [f, E.cuentas.map((c) => h('article.hoja', {},
+    return [publicamos(), h('h3', {}, 'Cuentas que estudiamos'), f, E.cuentas.map((c) => h('article.hoja', {},
       h('div.titular', {}, h('h3', {}, c.nombre), h('span.estado', {}, RED[c.red])),
       h('p.tenue', {}, `${c.total ? `${c.total} videos leídos` : c.url}${c.seguidores ? ` · ${miles(c.seguidores)} seguidores` : ''}`),
       c.fase && h('p.nota', { role: 'status' }, c.fase), c.error && h('p.error', {}, c.error), c.aviso && h('p.nota', {}, c.aviso),
@@ -341,7 +376,7 @@ function tarjetaHistoria(x) {
       v.aviso && h('p.error', {}, v.aviso)),
     p && ['publicada', 'lista'].includes(p.estado) && v?.estado !== 'cerrada' && v?.estado !== 'contando' && x.estado !== 'terminada' && h('details', { open: v?.estado === 'decidir' }, h('summary', {}, 'Cerrar la votación ahora'), h('div', { style: 'display:grid;gap:9px;padding-top:9px' },
       v && h('div.fila', {}, v.opciones.map((o) => h('button.boton', { onclick: accion(() => api('POST', `/api/historias/${x.id}/decidir`, { clave: o.clave })) }, `Que gane ${o.clave}`))),
-      h('label.campo', {}, 'O pega los comentarios, uno por línea', h('textarea', { className: 'pegados', rows: 3 })),
+      h('label.campo', {}, info.conectado ? 'Pega aquí los de TikTok, uno por línea (Sol lee los de las otras redes)' : 'O pega los comentarios, uno por línea', h('textarea', { className: 'pegados', rows: 3 })),
       h('div', {}, h('button.boton', { onclick: accion((ev) => api('POST', `/api/historias/${x.id}/contar`, { texto: ev.currentTarget.closest('details').querySelector('.pegados').value })) }, info.conectado ? 'Contar ahora' : 'Contar estos comentarios')))),
     h('div.fila', {}, x.estado === 'activa' && h('button.boton', { onclick: act('pausar') }, 'Pausar la historia'), x.estado === 'pausada' && h('button.boton.si', { onclick: act('continuar') }, 'Continuar'), p?.estado === 'descartada' && h('button.boton.sol', { onclick: act('rehacer') }, `Rehacer la parte ${parte.n}`)));
 }
@@ -426,6 +461,7 @@ function conectar() {
         colocar();
       }
       pintarEstado();
+      if (location.hash.startsWith('#uplika')) { const mal = decodeURIComponent(location.hash.slice(8)); history.replaceState(null, '', '/'); verCuentas(); avisar(mal || 'Uplika conectado. Ahora enlaza tus redes.'); }
     } else if (m.tipo === 'estado') { E = m.estado; pintarEstado(); } else if (m.tipo === 'dicho') dicho(m);
   };
   es.onerror = () => { $('#resumen').textContent = 'Oficina cerrada. Reconectando…'; };

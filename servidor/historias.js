@@ -85,8 +85,10 @@ async function reunir(p, v) {
   for (const [red, e] of Object.entries(p.envios)) {
     if (e.estado !== 'publicado') continue;
     try {
-      if (!e.url) { const x = ((await publicar.consultar(e)).results || []).find((y) => y.platform === red); if (x?.post_url) Object.assign(e, { url: x.post_url, post_id: x.platform_post_id }); else throw new Error('la red aún no da el enlace del video'); }
-      r.push(...(await publicar.comentarios(red, e)).filter((c) => !c.t || Date.parse(c.t) <= v.cierra));
+      if (!publicar.LEE_COMENTARIOS(red)) { fallos.push('Nota: TikTok no deja leer comentarios. Si quieres contar esos votos, pégalos.'); continue; }
+      const x = await publicar.comentarios(red, e);
+      if (x.incompleto) fallos.push(`${red}: hay más comentarios de los que Uplika entrega`);
+      r.push(...x.lista.filter((c) => !c.t || Date.parse(c.t) <= v.cierra));
     } catch (err) { fallos.push(`${red}: ${err.message}`); }
   }
   return { comentarios: r, fallos };
@@ -112,7 +114,7 @@ async function cerrar(h, parte, comentarios, fallos = []) {
   fs.writeFileSync(path.join(dirDe(p), 'comentarios.json'), JSON.stringify({ cerrada: new Date().toISOString(), votos: c.votos, comentarios }, null, 1));
   Object.assign(v, { votos: c.votos, total: c.total, comentarios: comentarios.length, aviso: fallos.join(' ') });
   // Si faltan redes o quedan dudosos que podrian cambiar el resultado, decide el dueño.
-  if (!c.ganadora || fallos.some((f) => !f.startsWith('Sol')) || (!leidos && c.dudosos.length >= c.margen)) {
+  if (!c.ganadora || fallos.some((f) => !/^(Sol|Nota)/.test(f)) || (!leidos && c.dudosos.length >= c.margen)) {
     v.estado = 'decidir'; cambio();
     chat('comunidad', `${p.titulo}: ${!c.total ? 'no hay votos' : !c.ganadora ? 'hay empate' : 'no pude contar todo con seguridad'}. Elige tú la opción en Series.`);
     decir('comunidad', 'Necesito que decidas tú esta votación.');
@@ -174,11 +176,12 @@ export function decidir(h, clave) {
 /** Cierra ya la votacion: con los comentarios de las redes o con los que pegue el dueño, uno por linea. */
 export function contarYa(h, pegados) {
   const parte = parteVotable(h), v = parte.votacion, p = buscar(parte.produccion), lineas = String(pegados || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 5000);
-  if (!lineas.length && !publicar.conectado()) throw new Error('Pega los comentarios, uno por línea, o conecta Upload-Post.');
+  if (!lineas.length && !publicar.conectado()) throw new Error('Pega los comentarios, uno por línea, o conecta Uplika en Cuentas.');
   h.estado = 'activa'; v.cierra = Math.min(v.cierra, Date.now()); v.estado = 'contando'; cambio();
   (async () => {
-    const x = lineas.length ? { comentarios: lineas.map((texto, i) => ({ red: 'pegado', usuario: String(i), texto, t: String(i).padStart(6, '0') })), fallos: [] } : await reunir(p, v);
-    await cerrar(h, parte, x.comentarios, x.fallos);
+    const x = publicar.conectado() ? await reunir(p, v) : { comentarios: [], fallos: [] };
+    const pegadas = lineas.map((texto, i) => ({ red: 'pegado', usuario: String(i), texto, t: String(i).padStart(6, '0') }));
+    await cerrar(h, parte, [...x.comentarios, ...pegadas], lineas.length ? x.fallos.filter((f) => !f.startsWith('Nota')) : x.fallos);
   })().catch((e) => { v.estado = 'decidir'; v.aviso = e.message; cambio(); });
 }
 export function cambiarEstado(h, accion) {

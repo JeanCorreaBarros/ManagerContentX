@@ -4,7 +4,7 @@ import path from 'node:path';
 process.argv.push('--demo'); // nunca toca el contenido real
 const { permiso } = await import('../servidor/motor.js');
 const { aUtc, ahoraEn, revisarRed, aprobar, rehacer, PASOS } = await import('../servidor/produccion.js');
-const { camposPara } = await import('../servidor/publicar.js');
+const { opcionesPara, leerEstado, leerComentarios } = await import('../servidor/publicar.js');
 const { leerPalabras } = await import('../servidor/medios.js');
 const { CONTENIDO, CONOCIMIENTO, RAIZ, dentroDe } = await import('../servidor/config.js');
 
@@ -21,7 +21,7 @@ test('nada se publica sin estar esperando aprobación', async () => {
 });
 test('no acepta fechas pasadas ni repite redes ya enviadas', async () => {
   const x = { titulo: 'a', descripcion: 'b', hashtags: [], fecha: '2020-01-01T10:00' };
-  await assert.rejects(aprobar({ estado: 'esperando_aprobacion', redes: ['tiktok'], envios: {} }, { tiktok: x }), /ya pasó/);
+  await assert.rejects(aprobar({ estado: 'esperando_aprobacion', redes: ['tiktok'], envios: {} }, { tiktok: x }), /15 minutos/);
   await assert.rejects(aprobar({ estado: 'esperando_aprobacion', redes: ['tiktok'], envios: { tiktok: { estado: 'programado' } } }, { tiktok: x }), /al menos una red/);
 });
 test('horas locales con y sin horario de verano', () => {
@@ -35,11 +35,17 @@ test('rehacer un paso rehace lo que depende de él', () => {
   assert.deepEqual(Object.keys(p.pasos).filter((k) => p.pasos[k] === 'pendiente').sort(), ['animacion', 'revision', 'video', 'voz']);
 });
 test('campos correctos para cada red', () => {
-  const pub = { titulo: 'T', descripcion: 'D', hashtags: ['#uno'], fecha: '2027-01-02T19:00' }, de = (r, x) => Object.fromEntries(camposPara(r, pub, x));
-  assert.equal(de('facebook', { formato: 'corto', duracion: 40 }).facebook_media_type, 'REELS');
-  assert.equal(de('facebook', { formato: 'largo', duracion: 200 }).facebook_media_type, 'VIDEO');
-  assert.equal(de('youtube', {}).scheduled_date, '2027-01-02T19:00:00');
-  assert.equal(de('tiktok', {}).title, 'D\n\n#uno');
+  const pub = { titulo: 'T', descripcion: 'D', hashtags: ['#uno'], fecha: '2027-01-02T19:00' };
+  assert.equal(opcionesPara('tiktok', { ...pub, privacidad: 'SELF_ONLY' }, {}).options.tiktok.privacyLevel, 'SELF_ONLY');
+  assert.equal(opcionesPara('tiktok', pub, {}).content, 'D\n\n#uno');
+  assert.equal(opcionesPara('youtube', { ...pub, titulo: 'a <b>' }, { formato: 'largo', portada: 'm' }).options.youtube.thumbnailMediaId, 'm');
+  assert.equal(opcionesPara('youtube', { ...pub, titulo: 'a <b>' }, { formato: 'corto', portada: 'm' }).options.youtube.title, 'a b');
+  assert.equal(leerEstado({ status: 'scheduled', targets: [{ status: 'scheduled' }] }), null);
+  assert.equal(leerEstado({ targets: [{ status: 'published', url: 'https://x', externalId: '9' }] }).post_id, '9');
+  assert.equal(leerEstado({ targets: [{ status: 'failed', errorMessage: 'no' }] }).error, 'no');
+  const c = leerComentarios('youtube', { replies: [{ id: 1, text: 'A', author: { id: 'u' }, replies: [{ id: 2, content: 'B', authorHandle: 'v' }] }, { id: 3, text: 'yo', isOwn: true }] });
+  assert.deepEqual(c.map((y) => [y.usuario, y.texto]), [['u', 'A'], ['v', 'B']]);
+  assert.throws(() => leerComentarios('youtube', { replies: [{ id: 1, raro: 'A' }] }));
   assert.match(revisarRed('youtube', { ...pub, titulo: 'x'.repeat(101) }), /título/);
 });
 test('lee palabras con llaves y comillas dentro', () => {
